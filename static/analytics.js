@@ -195,8 +195,7 @@ on(D, 'click', function (ev) {
 }, true);
 // 27.11: порожня причина (null/undefined/'') у тому ж вікні відходу — чужий скрипт, обірваний переходом.
 // 02.12: WebKit обриває читання відповіді причиною NotReadableError (текст із NET) — теж лише у вікні відходу.
-// Варіант 27.11 — «NotReadableError: The I/O…» (ім'я на початку тексту): так виглядає String(помилки), тож
-// причина може бути й рядком без .name — NET допускає цей початок, рядок проходить лише з ним.
+// 27.11: те саме з іменем на початку тексту, причина — і рядком (String(помилки)).
 var netGone = function (r) {
   return (r == null || r === '' || r.name === 'AbortError' || (/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message)))
     || (typeof r === 'string' && /^NotReadableError: /.test(r) && NET.test(r)))
@@ -220,7 +219,7 @@ var recFlush = function (fin) {
     if (W.CompressionStream) {
       new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
         .then(function (z) { post('/t?z=1', z); })
-        .catch(function () {}); // 02.12: обрив стиснення (відхід зі сторінки) — запис не для гостя, мовчки
+        .catch(function () {}); // обрив при відході
     } else if (b.length < 25e4) post('/t', b);
   } catch (e) {}
 };

@@ -194,8 +194,9 @@ on(D, 'click', function (ev) {
   } catch (x) {}
 }, true);
 // 27.11: порожня причина (null/undefined/'') у тому ж вікні відходу — чужий скрипт, обірваний переходом.
+// 02.12: WebKit обриває читання відповіді причиною NotReadableError (текст із NET) — теж лише у вікні відходу.
 var netGone = function (r) {
-  return (r == null || r === '' || r.name === 'AbortError' || ((r.name === 'TypeError' || r.name === 'NetworkError') && NET.test(String(r.message))))
+  return (r == null || r === '' || r.name === 'AbortError' || (/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message))))
     && (now() - gone < 3000 || D.visibilityState === 'hidden');
 };
 on(W, 'unhandledrejection', function (ev) { var r = ev.reason; if (!netGone(r)) je((r && r.message) || r, 'promise', 0); });

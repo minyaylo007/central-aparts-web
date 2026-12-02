@@ -4,7 +4,8 @@
  * тут — лише що пакет реально відправився і сервер відповів 204.
  */
 import { test, expect } from './fixtures';
-import { APT_A, availability, freeStay } from './helpers';
+import { IS_LIVE } from '../smoke-env';
+import { APT_A, APT_B, addDays, availability, freeStay, stayBlocked } from './helpers';
 
 test.describe('Група 7 · Статистика', () => {
   test('маяк /t іде з головної, запис rrweb вантажиться, JS-помилок нема', { tag: '@critical' }, async ({ page, jsErrors }) => {
@@ -118,6 +119,57 @@ test.describe('Група 7 · Статистика', () => {
     await page.evaluate(() => { Promise.reject(new TypeError('Load failed')); Promise.reject(); });
     await expect.poll(je, { timeout: 8000 }).toContain('promise Load failed');
     await expect.poll(je, { timeout: 8000 }).toContain('promise undefined');
+  });
+
+  // 02.12: гість на «/» вибрав дати, головна почала /api/quote і одразу пішла на квартиру через
+  // location.href; WebKit обірвав читання відповіді причиною NotReadableError «The I/O read operation
+  // failed.» — текст у NET був, імені в умові не було, і сторож отримав je. Chromium такої причини
+  // не дає, тому підкладаємо її самі, поки перехід уже почався, а стара сторінка ще жива.
+  test('обрив читання (NotReadableError) при переході з головної — без je, на живій сторінці — je', async ({ page, request }) => {
+    test.skip(IS_LIVE, 'live: потрібна ніч, зайнята в A і вільна в B, — є лише в даних підміни');
+    const events: any[] = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname !== '/t') return;
+      try { events.push(...(JSON.parse(r.postData() ?? '{}').e ?? [])); } catch { /* шматок запису rrweb */ }
+    });
+    const je = () => events.filter((e) => e.k === 'je').map((e) => `${e.src} ${e.m}`);
+    const IO = 'promise The I/O read operation failed.';
+    // жива сторінка: той самий обрив — je, як раніше
+    await page.goto('/');
+    await page.evaluate(() => { Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError')); });
+    await expect.poll(je, { timeout: 8000 }).toContain(IO);
+
+    // відхід: вільна лише B → головна сама йде на її сторінку; котировка й перехід висять
+    const a = (await availability(request, APT_A))[0];
+    const stay = { ci: a.from, co: addDays(a.from, 1) };
+    expect(stayBlocked(await availability(request, APT_B), stay), 'B вільна в ніч зайнятості A').toBe(false);
+    let open = () => {};
+    const gate = new Promise<void>((r) => { open = r; });
+    await page.route((u) => u.pathname.startsWith('/api/quote/'), async (route) => { await gate; await route.abort(); });
+    await page.route((u) => u.pathname === `/apartment/${APT_B}`, async (route) => { await gate; await route.fallback(); });
+    await page.goto('/');
+    events.length = 0;
+    const nav =page.waitForRequest((r) => new URL(r.url()).pathname === `/apartment/${APT_B}`);
+    await page.evaluate(([ci, co]) => {
+      // котировка стартує в тій самій мікрозадачі, що й location.href, — причина приходить одразу за ними
+      const f = window.fetch;
+      window.fetch = function (u: any) {
+        if (String(u).indexOf('/api/quote/') === 0) setTimeout(() => {
+          Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError'));
+          Promise.reject(new Error('marker при відході'));
+        }, 0);
+        return f.apply(this, arguments as any);
+      };
+      const set = (id: string, d: string) => (document.getElementById(id) as any)._flatpickr.setDate(d, true);
+      set('hs-checkin', ci); set('hs-checkout', co);
+      (document.getElementById('heroSearch') as HTMLFormElement).requestSubmit();
+    }, [stay.ci, stay.co]);
+    await nav;                          // location.href спрацював, стара сторінка ще жива
+    // уміє сказати «так»: інша помилка в ту саму мить доходить (пакет іде сам за 4 с, перехід ще висить)
+    await expect.poll(je, { timeout: 8000 }).toContain('promise marker при відході');
+    expect(je(), 'обрив читання при відході — без je').not.toContain(IO);
+    open();
+    await page.waitForURL((u) => u.pathname === `/apartment/${APT_B}`);
   });
 
   test.describe('палець', () => {

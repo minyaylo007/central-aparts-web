@@ -551,3 +551,5 @@ def test_beacon_skips_network_abort_on_leave():
     assert "if (!netGone(r)) je(" in src
     # 27.11: порожня причина при відході — теж тиша (чужий скрипт, обірваний переходом)
     assert "return (r == null || r === '' || r.name === 'AbortError'" in src
+    # 02.12: обрив читання відповіді у WebKit — NotReadableError з текстом із NET, лише у вікні відходу
+    assert "/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message))" in src

@@ -423,6 +423,7 @@
 
         function paint(ranges) {
           if (epoch !== availEpoch) return null; // a newer search took over
+          var quote = null;
           var busy = ranges.some(function (r) {
             return a < parseLocalDate(r.to) && b > parseLocalDate(r.from);
           });
@@ -436,17 +437,20 @@
             // instant estimate from today's price; the server quote (true total,
             // same code as the charge) replaces it as soon as it arrives
             txt.textContent = freeText(nights * price + nights * g * TOURIST_TAX);
-            fetch('/api/quote/' + encodeURIComponent(id) +
-                  '?check_in=' + ci + '&check_out=' + co + '&guests=' + g)
-              .then(function (r) { if (!r.ok) throw new Error('quote ' + r.status); return r.json(); })
-              .then(function (q) {
-                if (epoch !== availEpoch) return;
-                if (q && typeof q.total === 'number') txt.textContent = freeText(q.total);
-              })
-              .catch(function () {}); // estimate stays — never a dead badge
+            // 02.12: запит стартує лише коли відомо, що гість лишається на головній (див. Promise.all нижче)
+            quote = function () {
+              fetch('/api/quote/' + encodeURIComponent(id) +
+                    '?check_in=' + ci + '&check_out=' + co + '&guests=' + g)
+                .then(function (r) { if (!r.ok) throw new Error('quote ' + r.status); return r.json(); })
+                .then(function (q) {
+                  if (epoch !== availEpoch) return;
+                  if (q && typeof q.total === 'number') txt.textContent = freeText(q.total);
+                })
+                .catch(function () {}); // estimate stays — never a dead badge
+            };
           }
           badge.hidden = false;
-          return { card: card, id: id, busy: busy };
+          return { card: card, id: id, busy: busy, quote: quote };
         }
 
         if (availCache[id]) { return Promise.resolve(paint(availCache[id])); }
@@ -465,12 +469,17 @@
       });
 
       return Promise.all(checks).then(function (results) {
-        if (epoch !== availEpoch || !elSummary) return null;
+        if (epoch !== availEpoch) return null;
         var known = results.filter(Boolean);
-        if (!known.length) return null; // every check failed — leave the list untouched
         var free = known.filter(function (r) { return !r.busy; });
         var busyCards = known.filter(function (r) { return r.busy; });
         var totalCards = badges.length;
+        // вільна рівно одна, решта точно зайняті → гостя одразу ведуть на неї (done нижче): плашку він
+        // не побачить, ціну запитає сторінка квартири — /api/quote звідси був би обірваний переходом
+        var onlyId = (free.length === 1 && busyCards.length === totalCards - 1) ? free[0].id : null;
+        if (!onlyId) free.forEach(function (r) { if (r.quote) r.quote(); });
+        if (!elSummary) return null;
+        if (!known.length) return null; // every check failed — leave the list untouched
         if (free.length) {
           // hide booked apartments — visitor sees only what they can book
           busyCards.forEach(function (r) { r.card.classList.add('apt-row--hidden'); });
@@ -493,6 +502,7 @@
         // free=0 but some statuses unknown → badges tell the story, no summary
         return {
           freeIds: free.map(function (r) { return r.id; }),
+          onlyId: onlyId,
           busyCount: busyCards.length,
           totalCount: totalCards
         };
@@ -550,7 +560,7 @@
         pixel('Search', { content_ids: free, checkin_date: ci, checkout_date: co, num_adults: guests });
         if (btn) btn.classList.remove('is-loading');
         if (icon) icon.className = 'bi bi-search';
-        if (free.length === 1 && summary.busyCount === summary.totalCount - 1) { goTo(free[0]); return; }
+        if (summary && summary.onlyId) { goTo(summary.onlyId); return; }
         scrollToList();
       }
 

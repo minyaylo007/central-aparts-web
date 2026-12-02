@@ -553,3 +553,8 @@ def test_beacon_skips_network_abort_on_leave():
     assert "return (r == null || r === '' || r.name === 'AbortError'" in src
     # 02.12: обрив читання відповіді у WebKit — NotReadableError з текстом із NET, лише у вікні відходу
     assert "/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message))" in src
+    # 27.11: той самий обрив з іменем на початку тексту («NotReadableError: The I/O…»), причина — і рядком
+    assert "NET = /^(NotReadableError: )?(Failed to fetch|" in src
+    assert "(typeof r === 'string' && /^NotReadableError: /.test(r) && NET.test(r))" in src
+    # 02.12: стиснення запису rrweb обривається відходом — відмову зловлено, je не народжується
+    assert ".then(function (z) { post('/t?z=1', z); })\n        .catch(function () {});" in src

@@ -359,6 +359,15 @@ test.describe('Група 2 · Календар і котирування', { ta
       await pickHero(page, '#hs-checkout', stay.co);
       await page.locator('#heroSearch .hsearch-submit').click();
     }
+    // 02.12: запити /api/quote, які починає сама головна (плашка картки), — за Referer
+    function homeQuotes(page: Page): string[] {
+      const seen: string[] = [];
+      page.on('request', (r) => {
+        const u = new URL(r.url());
+        if (u.pathname.startsWith('/api/quote/') && new URL(r.headers()['referer'] ?? r.frame().url()).pathname === '/') seen.push(u.pathname);
+      });
+      return seen;
+    }
     async function expectListWithDates(page: Page, stay: Stay, ids: string[]) {
       expect(new URL(page.url()).pathname).toBe('/');
       for (const id of ids) {
@@ -373,8 +382,11 @@ test.describe('Група 2 · Календар і котирування', { ta
       const ranges = [...await availability(request, APT_A), ...await availability(request, APT_B)];
       const stay = freeStay(ranges, 1);
       expect(stay, 'у підміні є ніч, вільна в обох').not.toBeNull();
+      const quotes = homeQuotes(page);
       await search(page, stay!);
       for (const id of [APT_A, APT_B]) await expect(badge(page, id)).toHaveClass(/is-free/);
+      // гість лишається на головній → плашка кожної вільної картки питає точну суму в сервера, як раніше
+      await expect.poll(() => [...quotes].sort()).toEqual([APT_A, APT_B].map((id) => `/api/quote/${id}`).sort());
       await expect(page.locator('#availSummaryFree')).toBeVisible();
       await expectListWithDates(page, stay!, [APT_A, APT_B]);
       expect(jsErrors).toEqual([]);
@@ -384,8 +396,11 @@ test.describe('Група 2 · Календар і котирування', { ta
       const a = (await availability(request, APT_A))[0];
       const onlyA: Stay = { ci: a.from, co: addDays(a.from, 1) };
       expect(stayBlocked(await availability(request, APT_B), onlyA), 'B вільна в ніч зайнятості A').toBe(false);
+      const quotes = homeQuotes(page);
       await search(page, onlyA);
       await page.waitForURL((u) => u.pathname === `/apartment/${APT_B}`);
+      // 02.12: плашку гість не побачить, ціну питає сторінка квартири — головна /api/quote не починає
+      expect(quotes, 'головна не питає ціну перед переходом на квартиру').toEqual([]);
       const params = new URL(page.url()).searchParams;
       expect([params.get('check_in'), params.get('check_out'), params.get('guests'), params.get('book')])
         .toEqual([onlyA.ci, onlyA.co, '2', '1']);

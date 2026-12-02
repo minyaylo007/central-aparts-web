@@ -184,7 +184,7 @@ on(W, 'error', function (ev) { if (ev.message) je(ev.message, ev.filename || '',
 // hidden), — не поломка: je не пишемо. На живій сторінці й будь-яка інша помилка — як раніше.
 // Hero-пошук сам робить preventDefault і йде через location.href — тому вікно 3 с, а не defaultPrevented.
 var gone = 0, bye = function () { gone = now(); },
-  NET = /^(Failed to fetch|Load failed|NetworkError|The I\/O read operation failed|The network connection was lost)/;
+  NET = /^(NotReadableError: )?(Failed to fetch|Load failed|NetworkError|The I\/O read operation failed|The network connection was lost)/;
 on(D, 'submit', bye, true); on(W, 'beforeunload', bye); on(W, 'pagehide', bye);
 on(W, 'pageshow', function () { gone = 0; });
 on(D, 'click', function (ev) {
@@ -195,8 +195,10 @@ on(D, 'click', function (ev) {
 }, true);
 // 27.11: порожня причина (null/undefined/'') у тому ж вікні відходу — чужий скрипт, обірваний переходом.
 // 02.12: WebKit обриває читання відповіді причиною NotReadableError (текст із NET) — теж лише у вікні відходу.
+// 27.11: те саме з іменем на початку тексту, причина — і рядком (String(помилки)).
 var netGone = function (r) {
-  return (r == null || r === '' || r.name === 'AbortError' || (/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message))))
+  return (r == null || r === '' || r.name === 'AbortError' || (/^(TypeError|NetworkError|NotReadableError)$/.test(r.name) && NET.test(String(r.message)))
+    || (typeof r === 'string' && /^NotReadableError: /.test(r) && NET.test(r)))
     && (now() - gone < 3000 || D.visibilityState === 'hidden');
 };
 on(W, 'unhandledrejection', function (ev) { var r = ev.reason; if (!netGone(r)) je((r && r.message) || r, 'promise', 0); });
@@ -216,7 +218,8 @@ var recFlush = function (fin) {
   try {
     if (W.CompressionStream) {
       new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
-        .then(function (z) { post('/t?z=1', z); });
+        .then(function (z) { post('/t?z=1', z); })
+        .catch(function () {}); // обрив при відході
     } else if (b.length < 25e4) post('/t', b);
   } catch (e) {}
 };

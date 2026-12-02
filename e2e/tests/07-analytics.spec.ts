@@ -134,40 +134,46 @@ test.describe('Група 7 · Статистика', () => {
     });
     const je = () => events.filter((e) => e.k === 'je').map((e) => `${e.src} ${e.m}`);
     const IO = 'promise The I/O read operation failed.';
+    // варіант 27.11: ім'я на початку тексту — і в message, і коли причина — рядок (String(помилки))
+    const IO_NAMED = 'promise NotReadableError: The I/O read operation failed.';
+    const reject = () => {
+      Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError'));
+      Promise.reject(new DOMException('NotReadableError: The I/O read operation failed.', 'NotReadableError'));
+      Promise.reject('NotReadableError: The I/O read operation failed.');
+      Promise.reject(new Error('marker'));
+    };
     // жива сторінка: той самий обрив — je, як раніше
     await page.goto('/');
-    await page.evaluate(() => { Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError')); });
-    await expect.poll(je, { timeout: 8000 }).toContain(IO);
+    await page.evaluate(reject);
+    await expect.poll(je, { timeout: 8000 }).toContain('promise marker');
+    expect(je().filter((m) => m === IO), 'жива сторінка: обрив — je').toHaveLength(1);
+    expect(je().filter((m) => m === IO_NAMED), 'жива сторінка: обидва варіанти з іменем — je').toHaveLength(2);
 
-    // відхід: вільна лише B → головна сама йде на її сторінку; котировка й перехід висять
+    // відхід: вільна лише B → головна сама йде на її сторінку; перехід висить
     const a = (await availability(request, APT_A))[0];
     const stay = { ci: a.from, co: addDays(a.from, 1) };
     expect(stayBlocked(await availability(request, APT_B), stay), 'B вільна в ніч зайнятості A').toBe(false);
     let open = () => {};
     const gate = new Promise<void>((r) => { open = r; });
-    await page.route((u) => u.pathname.startsWith('/api/quote/'), async (route) => { await gate; await route.abort(); });
     await page.route((u) => u.pathname === `/apartment/${APT_B}`, async (route) => { await gate; await route.fallback(); });
     await page.goto('/');
     events.length = 0;
     const nav =page.waitForRequest((r) => new URL(r.url()).pathname === `/apartment/${APT_B}`);
+    // 02.12: головна більше не починає /api/quote перед переходом (смока 02), тож причину кладемо самі —
+    // одразу за початком переходу (beforeunload від location.href), поки стара сторінка ще жива
+    await page.evaluate((fn) => {
+      window.addEventListener('beforeunload', () => { setTimeout(new Function(`(${fn})()`) as () => void, 0); });
+    }, reject.toString());
     await page.evaluate(([ci, co]) => {
-      // котировка стартує в тій самій мікрозадачі, що й location.href, — причина приходить одразу за ними
-      const f = window.fetch;
-      window.fetch = function (u: any) {
-        if (String(u).indexOf('/api/quote/') === 0) setTimeout(() => {
-          Promise.reject(new DOMException('The I/O read operation failed.', 'NotReadableError'));
-          Promise.reject(new Error('marker при відході'));
-        }, 0);
-        return f.apply(this, arguments as any);
-      };
       const set = (id: string, d: string) => (document.getElementById(id) as any)._flatpickr.setDate(d, true);
       set('hs-checkin', ci); set('hs-checkout', co);
       (document.getElementById('heroSearch') as HTMLFormElement).requestSubmit();
     }, [stay.ci, stay.co]);
     await nav;                          // location.href спрацював, стара сторінка ще жива
     // уміє сказати «так»: інша помилка в ту саму мить доходить (пакет іде сам за 4 с, перехід ще висить)
-    await expect.poll(je, { timeout: 8000 }).toContain('promise marker при відході');
+    await expect.poll(je, { timeout: 8000 }).toContain('promise marker');
     expect(je(), 'обрив читання при відході — без je').not.toContain(IO);
+    expect(je(), 'обрив з іменем на початку тексту при відході — без je').not.toContain(IO_NAMED);
     open();
     await page.waitForURL((u) => u.pathname === `/apartment/${APT_B}`);
   });

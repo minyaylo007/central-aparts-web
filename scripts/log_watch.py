@@ -254,7 +254,7 @@ def read_analytics(db_path, last_id):
             last_id = row[0]
         # сесії ботів (headless, curl…) — не гість, їхні помилки не будять
         rows = con.execute(
-            "SELECT e.id, e.ts, e.kind, e.path, e.sel, e.n, e.num1, e.str1 FROM events e"
+            "SELECT e.id, e.ts, e.kind, e.path, e.sel, e.n, e.num1, e.str1, e.txt FROM events e"
             " LEFT JOIN sessions s ON s.sid = e.sid"
             " WHERE e.id > ? AND COALESCE(s.bot, 0) = 0 AND ("
             "  e.kind = 'je' OR (e.kind = 'ap' AND (e.n >= 500 OR e.num1 > ?)))"
@@ -263,9 +263,13 @@ def read_analytics(db_path, last_id):
     finally:
         con.close()
     found = []
-    for _id, ts_ms, kind, path, sel, n, num1, str1 in rows:
+    for _id, ts_ms, kind, path, sel, n, num1, str1, txt in rows:
         ts = int(ts_ms) // 1000
         if kind == "je":
+            # «Script error.» без джерела — браузер сховав помилку чужого скрипта
+            # (вставка застосунку, GTM, піксель): подробиць нема, лагодити нічого
+            if not (sel or "").strip() and (txt or "").strip() in ("Script error.", "Script error"):
+                continue
             src = clean_segment((sel or "").rsplit("/", 1)[-1])
             found.append((ts, f"JS je src={src or '-'} page={clean_path(path or '')}"))
         elif n is not None and n >= 500:

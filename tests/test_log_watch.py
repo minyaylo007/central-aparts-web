@@ -227,7 +227,7 @@ def test_analytics_rows(tmp_path):
     con = sqlite3.connect(db)
     con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0)")
     con.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, sid TEXT, kind TEXT,"
-                " path TEXT, sel TEXT, n INTEGER, num1 REAL, num2 REAL, str1 TEXT)")
+                " path TEXT, sel TEXT, n INTEGER, num1 REAL, num2 REAL, str1 TEXT, txt TEXT)")
     con.executemany("INSERT INTO sessions VALUES (?,?)", [("g", 0), ("b", 1)])
     ms = 1_792_740_000_000
     rows = [
@@ -238,7 +238,7 @@ def test_analytics_rows(tmp_path):
         (5, ms, "g", "ap", "/", None, 200, None, 1, "/api/quote/4"),   # фонова вкладка
         (6, ms, "b", "je", "/", "main.js", 1, None, None, None),        # бот
     ]
-    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,NULL)", rows)
     con.commit()
     con.close()
     found, last = lw.read_analytics(str(db), 0)
@@ -249,6 +249,33 @@ def test_analytics_rows(tmp_path):
     assert last == 6
     assert lw.read_analytics(str(db), 6)[0] == []
     assert json.dumps(sigs).find(PHONE[1:]) == -1
+
+
+def test_analytics_foreign_script_error_silent(tmp_path):
+    """je «Script error.» без джерела — чужий скрипт, не будить; з джерелом або іншим текстом — будить."""
+    import sqlite3
+    db = tmp_path / "a.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0)")
+    con.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, sid TEXT, kind TEXT,"
+                " path TEXT, sel TEXT, n INTEGER, num1 REAL, str1 TEXT, txt TEXT)")
+    con.execute("INSERT INTO sessions VALUES ('g', 0)")
+    ms = 1_792_740_000_000
+    rows = [
+        (1, ms, "g", "je", "/", None, 0, None, None, "Script error."),        # мовчить
+        (2, ms, "g", "je", "/", "", 0, None, None, " Script error "),         # без крапки — мовчить
+        (3, ms, "g", "je", "/", "main.js", 0, None, None, "Script error."),   # є джерело — будить
+        (4, ms, "g", "je", "/", None, 0, None, None, "x is not defined"),     # інший текст — будить
+        (5, ms, "g", "je", "/", None, 0, None, None, None),                   # без тексту — будить
+    ]
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    con.commit()
+    con.close()
+    found, last = lw.read_analytics(str(db), 0)
+    assert [s for _, s in found] == ["JS je src=main.js page=/", "JS je src=- page=/",
+                                     "JS je src=- page=/"]
+    assert last == 5
+    assert sqlite3.connect(db).execute("SELECT COUNT(*) FROM events").fetchone()[0] == 5
 
 
 SCANNER_DOT_PATHS = [

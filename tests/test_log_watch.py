@@ -515,6 +515,65 @@ def test_open_minute_404_counted_next_run(monkeypatch, tmp_path):
     assert len(sent.lines) == 1 and "INFO http_404 path=/old-page/ ×5" in sent.lines[0]
 
 
+NEXT_SCAN_PATHS = ["/.env", "/.git/config", "/package.json", "/vercel.json", "/next.config.js",
+                   "/admin", "/api/me", "/_next/image", "/en"]
+
+
+def _scan404(path):
+    return _line("INFO", f"http_404 scan=1 method=GET path={path}")
+
+
+def _next_wave(t):
+    """Хвилина сканера Next.js як 06.12: 9 шляхів scan=1 × 4 і два шляхи без scan=1 × 4."""
+    items = [(t + i % 60, _scan404(p)) for i, p in enumerate(NEXT_SCAN_PATHS * 4)]
+    return items + [(t + 5 + 10 * i, _404(p)) for i in range(4) for p in ("/dashboard", "/account")]
+
+
+def test_scan_wave_with_two_unmarked_paths_no_message(monkeypatch, tmp_path):
+    """06.12 15:39, 15:40, 15:44: по 36 рядків scan=1 і /dashboard, /account по 4 рази —
+    різних шляхів без scan=1 лише 2, але хвилина — хвиля за числом рядків scan=1: нуль
+    повідомлень, хоч за годину кожен шлях набрав 12."""
+    assert len(NEXT_SCAN_PATHS) * 4 >= lw.SWEEP_SCAN_LINES and 2 < lw.SWEEP_DISTINCT
+    st = str(tmp_path / "st.json")
+    sent = _Sent()
+    monkeypatch.setattr(lw.subprocess, "run", sent)
+    _journal_at(monkeypatch, _next_wave(T0) + _next_wave(T0 + 60) + _next_wave(T0 + 300))
+    lw.run(st, None, dry_run=False, now=T0 + 600)
+    _journal_at(monkeypatch, [])
+    lw.run(st, None, dry_run=False, now=T0 + 1200)
+    assert sent.lines == []
+
+
+def test_scan_wave_split_between_two_runs_no_message(monkeypatch, tmp_path):
+    """Рядки scan=1 незакритої хвилини теж відкладаються: прогін посеред хвилі бачить менше
+    SWEEP_SCAN_LINES, наступний судить хвилину цілою."""
+    st = str(tmp_path / "st.json")
+    sent = _Sent()
+    monkeypatch.setattr(lw.subprocess, "run", sent)
+    waves = _next_wave(T0) + _next_wave(T0 + 60) + _next_wave(T0 + 120)
+    first = [x for x in waves if x[0] < T0 + 138]
+    assert sum(1 for t, m in first if t >= T0 + 120 and "scan=1" in m) < lw.SWEEP_SCAN_LINES
+    _journal_at(monkeypatch, first)
+    lw.run(st, None, dry_run=False, now=T0 + 138)
+    _journal_at(monkeypatch, [x for x in waves if x[0] >= T0 + 138])
+    lw.run(st, None, dry_run=False, now=T0 + 738)
+    assert sent.lines == []
+
+
+def test_unmarked_path_five_times_outside_scan_wave_alerts(monkeypatch, tmp_path):
+    """Той самий /dashboard 5 разів за годину у хвилинах, де scan=1 менше порога (фон), —
+    сигнал, як і раніше: хвилею хвилину робить лише SWEEP_SCAN_LINES рядків scan=1."""
+    sent = _Sent()
+    monkeypatch.setattr(lw.subprocess, "run", sent)
+    items = [(T0 + 300 * i + 10, _404("/dashboard")) for i in range(5)]
+    items += [(T0 + 300 * i + j, _scan404(p)) for i in range(5)
+              for j, p in enumerate((NEXT_SCAN_PATHS * 3)[:lw.SWEEP_SCAN_LINES - 1])]
+    _journal_at(monkeypatch, items)
+    lw.run(str(tmp_path / "st.json"), None, dry_run=False, now=T0 + 1800)
+    assert len(sent.lines) == 1
+    assert "INFO http_404 path=/dashboard ×5" in sent.lines[0]
+
+
 def _load_fresh():
     spec = importlib.util.spec_from_file_location(
         "log_watch_fresh", Path(__file__).resolve().parent.parent / "scripts" / "log_watch.py")

@@ -24,7 +24,8 @@
 секунду виглядав би як «один шлях ×31». Сирого шляху в стані нема — лише його sha256
 (перші 12 знаків) після « #» у ключі; у повідомлення хеш не йде.
 Хвиля сканера (з 03.11): календарна хвилина журналу (мітка рядка, не час прогону), у якій
-SWEEP_DISTINCT+ РІЗНИХ точних шляхів 404 без scan=1. Її 404 не йдуть у лічильник REPEAT_404
+SWEEP_DISTINCT+ РІЗНИХ точних шляхів 404 без scan=1 або (з 06.12) SWEEP_SCAN_LINES+ рядків
+404 зі scan=1. Її 404 не йдуть у лічильник REPEAT_404
 ні для якого шляху: сканер, що перебирає /login, /register, /telescope… по кілька разів,
 інакше виглядає як «повтор шляху», а дописувати кожну CMS у scan=1 — гра в доганялки.
 Сама хвиля не сигнал і не рахується в повідомленні («сплеск не сигнал», 23.10). Битий лінк
@@ -80,6 +81,14 @@ REPEAT_404 = 5                # той самий 404-шлях стільки р
 # стільки різних 404-шляхів за хвилину — хвиля сканера (03.11 сканер давав 18–36 за хвилину;
 # хвилини з повторами від гостей з 22.10 — до 11 різних)
 SWEEP_DISTINCT = 15
+# або стільки РЯДКІВ 404 зі scan=1 за хвилину — теж хвиля (з 06.12). 06.12 сканер Next.js дав
+# три хвилини по 36 рядків scan=1 (9 шляхів × 4) і два шляхи без scan=1 по 4 рази: різних
+# шляхів 11, менше SWEEP_DISTINCT, а за три хвилини — «повтор ×12». Журнал 19.11–06.12:
+# з 849 хвилин із 404 у 548 рядків scan=1 не більше 4 (фон), у 187 — 20 і більше; гостьових
+# повторів (шлях без scan=1 5+ за годину поза хвилями) за цей час не було жодного, тож
+# «не зачіпає гостя» тут — запас від фону, а не замір на гостьовій хвилині.
+SWEEP_SCAN_LINES = 20
+SCAN_KEY = "scan"             # ключ рядка scan=1 у p404: рахується у хвилю, в лічильник — ніколи
 MAX_PENDING_404 = 5000        # стеля відкладених 404 незакритої хвилини
 SLOW_API_MS = 10_000
 MAX_TS_PER_SIG = 2000         # стеля списку міток на підпис (потоп не роздуває стан)
@@ -176,6 +185,12 @@ def parse_journal_line(message: str):
     if lvl in _ALERT_LEVELS:
         return sig, False
     return None
+
+
+def is_scan_404(message: str) -> bool:
+    """Рядок http_404 зі scan=1: сам не сигнал, але рахується у хвилю сканера."""
+    m = _LINE_RE.match(message)
+    return bool(m) and m.group("msg").startswith("http_404 ") and " scan=1 " in f" {m.group('msg')} "
 
 
 def beacon_accepted(message: str):
@@ -298,7 +313,8 @@ def save_state(path, st):
 
 
 def drop_sweeps(st, hits404, now):
-    """hits404: [(ts, ключ 404)]. Повертає 404 закритих хвилин, які НЕ з хвилі сканера.
+    """hits404: [(ts, ключ 404)]; рядок scan=1 іде з ключем SCAN_KEY. Повертає 404 закритих
+    хвилин, які НЕ з хвилі сканера (рядків scan=1 серед них нема ніколи).
     404 незакритої хвилини (now // 60) лишаються в st["p404"] до наступного прогону;
     st["sweeps"] — хвилини-хвилі за останню годину (запізнілий рядок теж відсіюється)."""
     open_min = now // 60
@@ -312,11 +328,13 @@ def drop_sweeps(st, hits404, now):
             by_min.setdefault(ts // 60, []).append((ts, k))
     out = []
     for m, items in by_min.items():
-        distinct = len({k for _, k in items})
-        if m in sweeps or distinct >= SWEEP_DISTINCT:
+        plain = [(ts, k) for ts, k in items if k != SCAN_KEY]
+        distinct = len({k for _, k in plain})
+        if (m in sweeps or distinct >= SWEEP_DISTINCT
+                or len(items) - len(plain) >= SWEEP_SCAN_LINES):
             sweeps[m] = max(sweeps.get(m, 0), distinct)
         else:
-            out += items
+            out += plain
     st["p404"] = keep[-MAX_PENDING_404:]
     st["sweeps"] = {str(m): d for m, d in sweeps.items()}
     return out
@@ -368,7 +386,9 @@ def run(state_path, db_path, dry_run, now=None, since=None):
     hits404 = []
     for ts, msg, cur in entries:
         parsed = parse_journal_line(msg)
-        if parsed and parsed[1]:
+        if is_scan_404(msg):
+            hits404.append((ts, SCAN_KEY))
+        elif parsed and parsed[1]:
             hits404.append((ts, parsed[0]))
         elif parsed:
             hits.append((ts, parsed[0], False))

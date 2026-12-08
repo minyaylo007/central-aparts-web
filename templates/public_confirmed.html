@@ -79,13 +79,14 @@
 </div>
 
 <script>
-// Purchase — лише з номером броні й один раз на бронь: eventID = номер (дедуплікація з
-// майбутніми серверними подіями), повторне відкриття сторінки подію не дублює.
+// Purchase — лише з номером броні й один раз на бронь: eventID = conv_id від бек-офісу,
+// а коли його нема — номер (дедуплікація з майбутніми серверними подіями), повторне
+// відкриття сторінки подію не дублює.
 // Сторінку без номера (ref) або з ref, якого бек-офіс не знайшов, покупкою не рахуємо.
 {% if booking_id and booking %}
 (function () {
   if (typeof fbq === 'undefined') return;
-  var id = {{ booking_id | tojson }}, key = 'cs_purchase_' + id;
+  var id = {{ booking_id | tojson }}, eventId = {{ purchase_event_id | tojson }}, key = 'cs_purchase_' + id;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
   var data = { currency: 'UAH', content_type: 'product' };
   {% if group_total is not none %}
@@ -100,7 +101,7 @@
   {% elif booking and booking.apartment_id %}
   data.content_ids = [{{ booking.apartment_id | string | tojson }}];
   {% endif %}
-  fbq('track', 'Purchase', data, { eventID: id });
+  fbq('track', 'Purchase', data, { eventID: eventId });
 })();
 {% endif %}
 </script>

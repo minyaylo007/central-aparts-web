@@ -140,6 +140,9 @@ def test_on_page_has_script_and_footer_note(client, adb):
     home = client.get("/")
     assert b"analytics.js" in home.data
     assert "знеособлену статистику".encode() in home.data
+    # сайт ставить cookie cs_visit — підпис не може обіцяти «без cookies»
+    assert "зберігає в cookie".encode() in home.data
+    assert "без cookies".encode() not in home.data
 
 
 @pytest.mark.critical

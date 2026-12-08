@@ -89,6 +89,11 @@ GROUP_MIN, GROUP_MAX = 2, 6
 GROUP_RACE_MARK = "[гонка]"
 
 
+def _conv_id(booking_id: str) -> str:
+    """Непрозорий id броні, як у бойового бек-офісу: той самий у відповіді /book і в get_booking."""
+    return f"conv-{booking_id.lower()}"
+
+
 def _digits9(phone: str) -> str:
     return re.sub(r"\D", "", phone or "")[-9:]
 
@@ -200,11 +205,12 @@ class FakeBackofficeClient:
         return {"eligible": False}
 
     def create_booking(self, apartment_id, check_in, check_out, guests, name, phone,
-                       coupon_phone="", coupon_expected="", idempotency_key=""):
+                       coupon_phone="", coupon_expected="", idempotency_key="", attribution=None):
         with self._lock:
             self.last_booking = dict(apartment_id=apartment_id, check_in=check_in, check_out=check_out,
                                      guests=guests, name=name, phone=phone, coupon_phone=coupon_phone,
-                                     coupon_expected=coupon_expected, idempotency_key=idempotency_key)
+                                     coupon_expected=coupon_expected, idempotency_key=idempotency_key,
+                                     attribution=attribution)
             self.booking_requests.append(dict(self.last_booking))
         try:
             ci, co = date.fromisoformat(check_in), date.fromisoformat(check_out)
@@ -223,9 +229,10 @@ class FakeBackofficeClient:
                 "id": booking_id, "status": "paid", "apartment": self._find(apartment_id)["code"],
                 "apartment_id": apartment_id, "check_in": check_in, "check_out": check_out,
                 "nights": q.get("nights"), "total": q.get("total"), "booking_number": booking_id,
+                "conv_id": _conv_id(booking_id),
             }
         return {"booking_id": booking_id, "payment_url": f"{PAYMENT_URL}?ref={booking_id}",
-                "total": q.get("total"), "nights": q.get("nights"),
+                "conv_id": _conv_id(booking_id), "total": q.get("total"), "nights": q.get("nights"),
                 "base_amount": q.get("base_amount"), "tourist_tax": q.get("tourist_tax")}
 
     # --- спека 108: кілька квартир однією оплатою -------------------------
@@ -287,11 +294,13 @@ class FakeBackofficeClient:
                 "base_amount": base, "tourist_tax": tax, "total": base + tax,
                 "booking_total": sum(r["booking_total"] or 0 for r in rooms)}
 
-    def create_group_booking(self, items, check_in, check_out, name, phone, idempotency_key=""):
+    def create_group_booking(self, items, check_in, check_out, name, phone, idempotency_key="",
+                             attribution=None):
         with self._lock:
             self.group_requests.append(dict(items=[dict(i) for i in items or []], check_in=check_in,
                                             check_out=check_out, name=name, phone=phone,
-                                            idempotency_key=idempotency_key))
+                                            idempotency_key=idempotency_key,
+                                            attribution=attribution))
         if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
             raise BackofficeError("invalid_items", {"error": "invalid_items"})
         if not (name or "").strip() or not (phone or "").strip():
@@ -319,8 +328,10 @@ class FakeBackofficeClient:
                 "nights": (co - ci).days, "total": rooms[0]["total"], "booking_number": booking_id,
                 "group": {"primary_id": booking_id, "role": "primary", "items": group_items,
                           "total": base + tax},
+                "conv_id": _conv_id(booking_id),
             }
         return {"booking_id": booking_id, "payment_url": f"{PAYMENT_URL}?ref={booking_id}",
+                "conv_id": _conv_id(booking_id),
                 "total": base + tax, "nights": (co - ci).days, "base_amount": base,
                 "tourist_tax": tax, "items": group_items}
 

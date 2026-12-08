@@ -25,6 +25,7 @@ from translations import get_t, SUPPORTED_LANGS, DEFAULT_LANG
 from api_client import (get_client, BackofficeAuthFailed, BackofficeBusy, BackofficeError,
                         BackofficeUnavailable, quote_cache_status, reset_quote_cache_status)
 from analytics import bp as analytics_bp
+import visit
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)   # Lambda root logger stays WARNING — INFO from this module was being dropped
@@ -248,6 +249,24 @@ def log_http_errors(response):
     elif status >= 500 and not g.get("exception_logged"):
         logger.error("http_5xx status=%d method=%s path=%s", status, request.method,
                      _log_path())
+    return response
+
+
+@app.after_request
+def remember_visit(response):
+    """Мітка візиту (visit.py) — лише на сторінках гостя: GET, 200, HTML, маршрут самого
+    сайту (не /stats і не статика). Жива cookie без нових utm / fbclid не перезаписується.
+    У журнал нічого: fbclid — ідентифікатор кліку."""
+    if (request.method == "GET" and response.status_code == 200
+            and response.mimetype == "text/html" and request.endpoint
+            and request.blueprint is None and request.endpoint != "static"):
+        fresh = visit.remember(request.cookies.get(visit.COOKIE_NAME), request.args,
+                               request.path)
+        if fresh:
+            value, max_age = fresh
+            secure = request.is_secure or request.headers.get("X-Forwarded-Proto") == "https"
+            response.set_cookie(visit.COOKIE_NAME, value, max_age=max_age, httponly=True,
+                                secure=secure, samesite="Lax", path="/")
     return response
 
 
@@ -600,6 +619,7 @@ def book(apt_id):
             coupon_phone=coupon_phone,
             coupon_expected=coupon_expected,
             idempotency_key=idempotency_key,
+            attribution=visit.attribution(request.cookies),
         )
         return redirect(result["payment_url"])
     except BackofficeAuthFailed as e:
@@ -708,7 +728,8 @@ def book_group():
 
     try:
         result = get_client().create_group_booking(rooms, check_in, check_out, name, phone,
-                                                   idempotency_key=idempotency_key)
+                                                   idempotency_key=idempotency_key,
+                                                   attribution=visit.attribution(request.cookies))
         return redirect(result["payment_url"])
     except BackofficeAuthFailed as e:
         _booking_auth_failed(t, e)
@@ -768,8 +789,13 @@ def booking_confirmed():
             apt_id = str(item.get("apartment_id") or "")
             group_rooms.append({"name": names.get(apt_id) or item.get("apartment") or "—",
                                 "guests": item.get("guests")})
+    # conv_id — непрозорий id броні від бек-офісу (той самий у його статистиці): якщо є,
+    # він і йде в eventID Purchase замість номера броні; нема — як раніше
+    conv_id = (booking or {}).get("conv_id")
+    if not (isinstance(conv_id, str) and 0 < len(conv_id) <= visit.VALUE_MAX):
+        conv_id = None
     return render_template("public_confirmed.html", booking=booking,
-                           booking_id=booking_id,
+                           booking_id=booking_id, purchase_event_id=conv_id or booking_id,
                            group_rooms=group_rooms, group_total=group.get("total"))
 
 

@@ -119,7 +119,8 @@ class MockBackofficeClient:
         return self.coupon_result
 
     def create_booking(self, apartment_id, check_in, check_out, guests, name,
-                       phone, coupon_phone="", coupon_expected="", idempotency_key=""):
+                       phone, coupon_phone="", coupon_expected="", idempotency_key="",
+                       attribution=None):
         from api_client import BackofficeError
         if self.raise_on_book:
             raise BackofficeError(self.raise_on_book)
@@ -127,6 +128,7 @@ class MockBackofficeClient:
             apartment_id=apartment_id, check_in=check_in, check_out=check_out,
             guests=guests, name=name, phone=phone, coupon_phone=coupon_phone,
             coupon_expected=coupon_expected, idempotency_key=idempotency_key,
+            attribution=attribution,
         )
         return self.booking_result
 

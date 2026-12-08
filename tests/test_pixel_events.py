@@ -14,7 +14,7 @@ def test_apartment_view_content_has_content_id_and_price(client, mock_client):
 
 def test_purchase_has_event_id_content_ids_and_fires_once(client, mock_client):
     html = client.get("/booking-confirmed?ref=test1234").get_data(as_text=True)
-    assert "{ eventID: id }" in html and 'var id = "test1234"' in html
+    assert "{ eventID: eventId }" in html and 'var id = "test1234"' in html
     assert "localStorage.getItem(key)" in html                 # повторне відкриття не дублює
     assert 'data.content_ids = ["apt-uuid-a"];' in html
 

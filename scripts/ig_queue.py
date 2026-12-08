@@ -25,13 +25,16 @@
 
 Правила, заради яких це написано:
   * один запис за запуск; беремо перший у файлі зі status=wait і at ≤ зараз, майбутні пропускаємо;
+  * запис, що чекає й прострочений більше ніж на OVERDUE_HOURS годин, не публікується: після простою
+    (мертвий токен, лежала машина) вчорашні історії й дописи не виходять підряд невпопад. Усі такі
+    за один запуск стають error; далі, як завжди, виходить один запис, строк якого настав;
   * перед першим запитом на запис статус стає sending і файл зберігається — тож той самий запис
     вдруге не піде ні за яких обставин; запис, що лишився sending після обриву, стає error
     із проханням перевірити Instagram руками;
   * ролик чекаємо до 5 хвилин і НЕ повторюємо: повтор дає дубль. Не встиг — error, далі людина;
   * error не повторюється сам: виправити запис і поставити status=wait може лише людина;
-  * токен недійсний (помилка Meta 190) — зрозумілий рядок і код 2; запис лишається wait,
-    бо до публікації не дійшло, і вийде сам після нового токена.
+  * токен недійсний (помилка Meta 190) — зрозумілий рядок і код 2; файл не змінюється: запис
+    лишається wait, бо до публікації не дійшло, і вийде сам після нового токена (якщо не прострочиться).
 
 Коди виходу: 0 — опубліковано або нема чого публікувати; 1 — помилка; 2 — токен недійсний.
 """
@@ -59,6 +62,8 @@ WAIT_IMAGE = 60
 WAIT_VIDEO = ig_publish.STORY_WAIT_VIDEO   # 300 с: ролик чекаємо, а не повторюємо
 EXIT_TOKEN = 2
 ERROR_CLIP = 300
+OVERDUE_HOURS = 24
+OVERDUE = f"прострочено більше ніж на {OVERDUE_HOURS} год — не опубліковано"
 TOKEN_LINE = ("токен Instagram недійсний (помилка Meta 190): новий видає лише власник акаунта "
               "в налаштуваннях застосунку Meta; до того публікацій не буде")
 INTERRUPTED = "обірвано під час публікації: перевірити Instagram руками; сам не повторюється, щоб не було дубля"
@@ -161,10 +166,15 @@ def save(path: pathlib.Path, records: list[dict]) -> None:
         raise
 
 
+def is_overdue(record: dict, now: datetime.datetime) -> bool:
+    """Чекає, а строк минув більше ніж OVERDUE_HOURS годин тому — такий уже не виходить."""
+    return record["status"] == "wait" and now - parse_at(record["at"]) > datetime.timedelta(hours=OVERDUE_HOURS)
+
+
 def pick(records: list[dict], now: datetime.datetime) -> dict | None:
-    """Перший у файлі запис зі status=wait, строк якого настав."""
+    """Перший у файлі запис зі status=wait, строк якого настав і ще не прострочений."""
     for record in records:
-        if record["status"] == "wait" and parse_at(record["at"]) <= now:
+        if record["status"] == "wait" and parse_at(record["at"]) <= now and not is_overdue(record, now):
             return record
     return None
 
@@ -195,7 +205,8 @@ def publish_record(client, record: dict, sleep) -> tuple[str, str, str]:
 
 
 def dry_run(client, records: list[dict], now: datetime.datetime) -> int:
-    waiting = [r for r in records if r["status"] == "wait"]
+    overdue = [r for r in records if is_overdue(r, now)]
+    waiting = [r for r in records if r["status"] == "wait" and not is_overdue(r, now)]
     due = pick(records, now)
     target = due or (min(waiting, key=lambda r: parse_at(r["at"])) if waiting else None)
     notes = []
@@ -209,6 +220,8 @@ def dry_run(client, records: list[dict], now: datetime.datetime) -> int:
     stuck = sum(1 for r in records if r["status"] == "sending")
     print(f"dry-run ok: @{me.get('username', '?')}, записів {len(records)}, чекає {len(waiting)}"
           + (f", обірваних {stuck}" if stuck else ""))
+    for record in overdue:
+        print(f"не вийде: {label(record)}: {OVERDUE}")
     if target:
         print(f"{'зараз вийшов би' if due else 'наступний'}: {label(target)}: {'; '.join(notes)}")
     else:
@@ -241,13 +254,24 @@ def run_next(queue: pathlib.Path, env: str | None, dry: bool, now: datetime.date
                 print(f"ig_queue: {label(record)}: {INTERRUPTED}", file=sys.stderr)
             return 1
 
+        overdue = [r for r in records if is_overdue(r, now)]
         record = pick(records, now)
-        if record is None:
+        if record is None and not overdue:
             print("ig_queue: нема чого публікувати")
             return 0
 
-        # читання перед записом: мертвий токен ловимо тут, поки нічого не створено
+        # читання перед записом: мертвий токен ловимо тут, поки нічого не створено й файл не змінено
         client.call("GET", "me", {"fields": "username"})
+
+        if overdue:
+            for item in overdue:
+                item["status"], item["error"] = "error", OVERDUE
+            save(queue, records)
+            for item in overdue:
+                print(f"ig_queue: {label(item)}: {OVERDUE}", file=sys.stderr)
+        if record is None:
+            print("ig_queue: нема чого публікувати")
+            return 0
 
         record["status"] = "sending"
         record.pop("error", None)

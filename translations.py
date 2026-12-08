@@ -123,7 +123,7 @@ TRANSLATIONS = {
         "footer_nav_title": "Навігація",
         "footer_email_label": "Email",
         "footer_tagline": "Дизайнерські апартаменти в центрі Чернівців",
-        "analytics_note": "Сайт збирає знеособлену статистику відвідувань (без cookies та персональних даних), щоб ставати зручнішим.",
+        "analytics_note": "Сайт збирає знеособлену статистику відвідувань і зберігає в cookie, звідки ви до нас перейшли.",
         # Errors
         "error_loading": "Помилка завантаження. Спробуйте пізніше.",
         "error_booking": "Не вдалося створити платіж. Спробуйте ще раз або напишіть нам у Telegram: @minyaylo",
@@ -386,7 +386,7 @@ TRANSLATIONS = {
         "footer_nav_title": "Navigation",
         "footer_email_label": "Email",
         "footer_tagline": "Designer apartments in the centre of Chernivtsi",
-        "analytics_note": "This site collects anonymised visit statistics (no cookies or personal data) to become easier to use.",
+        "analytics_note": "This site collects anonymised visit statistics and keeps in a cookie where you came to us from.",
         # Errors
         "error_loading": "Loading error. Please try again later.",
         "error_booking": "Payment creation failed. Please try again or message us on Telegram: @minyaylo",

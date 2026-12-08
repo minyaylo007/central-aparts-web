@@ -4,7 +4,8 @@
 Без моделі й без мережі. Раз на 10 хв (таймер <юніт>-logwatch.timer) читає:
 - `journalctl --user -u <юніт>` з останнього курсора;
 - стан юніта: не active або виріс NRestarts;
-- базу статистики (лише читання): помилки JS (je), відповіді /api/* з кодом 5xx або
+- базу статистики (лише читання): помилки JS (je; крім SyntaxError чужого скрипта в сесії
+  без жодної дії — foreign_parse_error), відповіді /api/* з кодом 5xx або
   довші за 10 с (ap; фонові вкладки без часу, див. analytics/clean.py).
 
 Маяк статистики (з 30.10): рядки INFO analytics_beacon_stats accepted=N (analytics/__init__.py,
@@ -101,6 +102,30 @@ _KV_RE = re.compile(r"\b(path|call)=(\S+)")
 _SEG_OK_RE = re.compile(r"(?:[a-z][a-z_\-.]{0,23}|N(?:\.[a-z]{2,4})?)")
 _ALERT_LEVELS = ("WARNING", "ERROR", "CRITICAL")
 _BEACON_RE = re.compile(r"^analytics_beacon_stats accepted=(\d+)\b")
+
+
+def _own_scripts():
+    """Імена своїх скриптів — усі *.js під static/ чекауту. У базі sel у je — лише ім'я файлу
+    без шляху (analytics/clean.py), тож «свій чи чужий» видно тільки за іменем."""
+    names = set()
+    for _dir, _sub, files in os.walk(os.path.join(_CHECKOUT, "static")):
+        names.update(f for f in files if f.endswith(".js"))
+    return frozenset(names)
+
+
+OWN_SCRIPTS = _own_scripts()
+_SYNTAX_ERR = ("Uncaught SyntaxError", "SyntaxError")
+
+
+def foreign_parse_error(sel, txt, interacted) -> bool:
+    """SyntaxError чужого скрипта (CDN) у сесії без жодної дії — обхід на старому рушії, що
+    не розуміє синтаксису бібліотеки (07.12 і 09.12: swiper-bundle.min.js, «Unexpected
+    token .»). Скрипт закріплено integrity, його текст не мінявся — лагодити нічого.
+    Без джерела (вбудований скрипт сторінки), зі своїм файлом, з дією гостя або коли сесії
+    в базі нема — не сюди: будить, як раніше."""
+    src = (sel or "").strip()
+    return (interacted == 0 and bool(src) and src not in OWN_SCRIPTS
+            and (txt or "").strip().startswith(_SYNTAX_ERR))
 
 
 def clean_segment(seg: str) -> str:
@@ -269,7 +294,8 @@ def read_analytics(db_path, last_id):
             last_id = row[0]
         # сесії ботів (headless, curl…) — не гість, їхні помилки не будять
         rows = con.execute(
-            "SELECT e.id, e.ts, e.kind, e.path, e.sel, e.n, e.num1, e.str1, e.txt FROM events e"
+            "SELECT e.id, e.ts, e.kind, e.path, e.sel, e.n, e.num1, e.str1, e.txt,"
+            " s.interacted FROM events e"
             " LEFT JOIN sessions s ON s.sid = e.sid"
             " WHERE e.id > ? AND COALESCE(s.bot, 0) = 0 AND ("
             "  e.kind = 'je' OR (e.kind = 'ap' AND (e.n >= 500 OR e.num1 > ?)))"
@@ -278,12 +304,14 @@ def read_analytics(db_path, last_id):
     finally:
         con.close()
     found = []
-    for _id, ts_ms, kind, path, sel, n, num1, str1, txt in rows:
+    for _id, ts_ms, kind, path, sel, n, num1, str1, txt, interacted in rows:
         ts = int(ts_ms) // 1000
         if kind == "je":
             # «Script error.» без джерела — браузер сховав помилку чужого скрипта
             # (вставка застосунку, GTM, піксель): подробиць нема, лагодити нічого
             if not (sel or "").strip() and (txt or "").strip() in ("Script error.", "Script error"):
+                continue
+            if foreign_parse_error(sel, txt, interacted):
                 continue
             src = clean_segment((sel or "").rsplit("/", 1)[-1])
             found.append((ts, f"JS je src={src or '-'} page={clean_path(path or '')}"))

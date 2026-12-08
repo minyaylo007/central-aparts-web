@@ -225,10 +225,11 @@ def test_analytics_rows(tmp_path):
     import sqlite3
     db = tmp_path / "a.db"
     con = sqlite3.connect(db)
-    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0)")
+    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0,"
+                " interacted INTEGER DEFAULT 0)")
     con.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, sid TEXT, kind TEXT,"
                 " path TEXT, sel TEXT, n INTEGER, num1 REAL, num2 REAL, str1 TEXT, txt TEXT)")
-    con.executemany("INSERT INTO sessions VALUES (?,?)", [("g", 0), ("b", 1)])
+    con.executemany("INSERT INTO sessions (sid, bot) VALUES (?,?)", [("g", 0), ("b", 1)])
     ms = 1_792_740_000_000
     rows = [
         (1, ms, "g", "ap", "/", None, 200, 50, None, "/api/quote/1"),
@@ -256,10 +257,11 @@ def test_analytics_foreign_script_error_silent(tmp_path):
     import sqlite3
     db = tmp_path / "a.db"
     con = sqlite3.connect(db)
-    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0)")
+    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0,"
+                " interacted INTEGER DEFAULT 0)")
     con.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, sid TEXT, kind TEXT,"
                 " path TEXT, sel TEXT, n INTEGER, num1 REAL, str1 TEXT, txt TEXT)")
-    con.execute("INSERT INTO sessions VALUES ('g', 0)")
+    con.execute("INSERT INTO sessions (sid, bot) VALUES ('g', 0)")
     ms = 1_792_740_000_000
     rows = [
         (1, ms, "g", "je", "/", None, 0, None, None, "Script error."),        # мовчить
@@ -276,6 +278,43 @@ def test_analytics_foreign_script_error_silent(tmp_path):
                                      "JS je src=- page=/"]
     assert last == 5
     assert sqlite3.connect(db).execute("SELECT COUNT(*) FROM events").fetchone()[0] == 5
+
+
+def test_analytics_foreign_syntaxerror_without_action_silent(tmp_path):
+    """SyntaxError чужого скрипта (CDN) у сесії без жодної дії — обхід на старому рушії, не
+    будить. Є дія, свій скрипт або інший текст помилки — будить, як раніше."""
+    import sqlite3
+    db = tmp_path / "a.db"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE sessions (sid TEXT PRIMARY KEY, bot INTEGER DEFAULT 0,"
+                " interacted INTEGER DEFAULT 0)")
+    con.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, sid TEXT, kind TEXT,"
+                " path TEXT, sel TEXT, n INTEGER, num1 REAL, str1 TEXT, txt TEXT)")
+    con.executemany("INSERT INTO sessions VALUES (?,0,?)", [("idle", 0), ("acted", 1)])
+    ms = 1_792_740_000_000
+    syn = "Uncaught SyntaxError: Unexpected token ."
+    rows = [
+        (1, ms, "idle", "je", "/", "swiper-bundle.min.js", 1, None, None, syn),     # мовчить
+        (2, ms, "idle", "je", "/", "flatpickr.min.js", 1, None, None,
+         "SyntaxError: Unexpected token ."),                                         # мовчить
+        (3, ms, "acted", "je", "/", "swiper-bundle.min.js", 1, None, None, syn),    # є дія
+        (4, ms, "idle", "je", "/", "main.js", 1, None, None, syn),                  # свій скрипт
+        (5, ms, "idle", "je", "/", "analytics.js", 1, None, None, syn),             # свій скрипт
+        (6, ms, "idle", "je", "/", "swiper-bundle.min.js", 1, None, None,
+         "Uncaught TypeError: x is not a function"),                                 # інший текст
+        (7, ms, "idle", "je", "/", "", 1, None, None, syn),          # без джерела: вбудований
+        (8, ms, "nosess", "je", "/", "swiper-bundle.min.js", 1, None, None, syn),   # сесії нема
+    ]
+    con.executemany("INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    con.commit()
+    con.close()
+    assert {"main.js", "analytics.js"} <= lw.OWN_SCRIPTS
+    found, last = lw.read_analytics(str(db), 0)
+    assert [s for _, s in found] == [
+        "JS je src=swiper-bundle.min.js page=/", "JS je src=main.js page=/",
+        "JS je src=analytics.js page=/", "JS je src=swiper-bundle.min.js page=/",
+        "JS je src=- page=/", "JS je src=swiper-bundle.min.js page=/"]
+    assert last == 8
 
 
 SCANNER_DOT_PATHS = [

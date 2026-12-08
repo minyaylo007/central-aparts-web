@@ -623,6 +623,22 @@ class BackofficeClient:
         r.raise_for_status()
         return r.json()
 
+    def get_bookings_stats(self, since: str = "", limit: int = 200) -> dict:
+        """Одна сторінка знеособлених броней сайту, змінених після `since` (порожній —
+        з початку): {"bookings": [...], "count", "has_more", "next_since"}. Далі —
+        since=next_since, поки has_more (scripts/sales_report.py). Без кешу. 400
+        (invalid_since / invalid_limit) → BackofficeError(error, data); 429/503 — як у
+        решти читань (_get_read)."""
+        params = {"limit": int(limit)}
+        if since:
+            params["since"] = since
+        r = self._get_read("bookings_stats", "/api/public/bookings/stats", params=params)
+        if r.status_code == 400:
+            data = _json_or_empty(r)
+            raise BackofficeError(data.get("error") or "bad_request", data)
+        r.raise_for_status()
+        return r.json()
+
 
 _client: Optional[BackofficeClient] = None
 

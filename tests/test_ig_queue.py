@@ -256,6 +256,73 @@ def test_token_190_clear_line_nonzero_and_record_waits(box):
     assert TOKEN not in err
 
 
+@pytest.mark.critical
+def test_overdue_marked_not_published_then_one_due_goes(box):
+    """Після простою старе не виходить підряд: усе прострочене > 24 год — error, далі один запис у строк."""
+    box.write(rec("2027-01-12T19:00", url=BASE + "old1.jpg"),                # три доби тому
+              rec("2027-01-14T19:59", kind="story"),                         # 24 год 1 хв тому
+              rec("2027-01-14T21:00", url=BASE + "fresh.jpg"),               # 23 год тому — виходить
+              rec("2027-01-15T19:30", url=BASE + "later.jpg"))
+    g = FakeGraph()
+    code, out, err = box.run(g)
+    assert code == 0, err
+    assert [p[2].get("image_url") for p in g.posts if p[1] == "media"] == [BASE + "fresh.jpg"]
+    assert len([p for p in g.posts if p[1] == "media_publish"]) == 1
+    rows = box.read()
+    assert [r["status"] for r in rows] == ["error", "error", "done", "wait"]
+    assert rows[0]["error"] == rows[1]["error"] == "прострочено більше ніж на 24 год — не опубліковано"
+    assert "old1.jpg" in err and "прострочено" in err
+    assert "media_id" not in rows[0] and "permalink" not in rows[1]
+
+
+def test_overdue_alone_is_marked_without_publishing(box):
+    box.write(rec("2027-01-10T19:00"), rec("2027-03-01T10:00", url=BASE + "02.jpg"))
+    g = FakeGraph()
+    code, out, _ = box.run(g)
+    assert code == 0
+    assert g.posts == []
+    assert [r["status"] for r in box.read()] == ["error", "wait"]
+    assert "нема чого публікувати" in out
+    g2 = FakeGraph()                                   # error сам не повторюється і більше не тривожить
+    assert box.run(g2)[0] == 0
+    assert g2.calls == []
+
+
+def test_exactly_24_hours_ago_still_goes(box):
+    box.write(rec("2027-01-14T20:00"))                 # рівно 24 год: «більше ніж» ще не настало
+    g = FakeGraph()
+    assert box.run(g)[0] == 0
+    assert box.read()[0]["status"] == "done"
+
+
+@pytest.mark.critical
+def test_overdue_dry_run_names_it_and_writes_nothing(box):
+    box.write(rec("2027-01-12T19:00", url=BASE + "old1.jpg"), rec("2027-01-15T19:00", url=BASE + "02.jpg"))
+    before = box.path.read_bytes()
+    mtime = os.stat(box.path).st_mtime_ns
+    g = FakeGraph()
+    code, out, err = box.run(g, "--dry-run")
+    assert code == 0, err
+    assert g.posts == []
+    assert "не вийде: post 2027-01-12T19:00 old1.jpg: прострочено більше ніж на 24 год" in out
+    assert "зараз вийшов би: post 2027-01-15T19:00 02.jpg" in out
+    assert "чекає 1" in out
+    assert box.heads == [BASE + "02.jpg"]              # прострочений файл не перевіряємо — він не вийде
+    assert box.path.read_bytes() == before
+    assert os.stat(box.path).st_mtime_ns == mtime
+
+
+@pytest.mark.critical
+def test_token_190_leaves_overdue_untouched(box):
+    box.write(rec("2027-01-12T19:00"), rec("2027-01-15T19:00", url=BASE + "02.jpg"))
+    before = box.path.read_bytes()
+    g = FakeGraph(fail=("GET", "/me", 400, ERR_190))
+    code, _, err = box.run(g)
+    assert code == ig_queue.EXIT_TOKEN
+    assert g.posts == []
+    assert box.path.read_bytes() == before
+
+
 def test_token_190_in_dry_run(box):
     box.write(rec("2027-01-15T19:00"))
     code, _, err = box.run(FakeGraph(fail=("GET", "/me", 400, ERR_190)), "--dry-run")

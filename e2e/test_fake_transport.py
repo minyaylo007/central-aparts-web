@@ -88,6 +88,26 @@ def test_booking_errors_map_to_backoffice_statuses():
         client.create_booking(APT_A, "2099-01-03", "2099-01-01", 2, "Тест", "+380000000000")
 
 
+def test_attribution_is_accepted_and_conv_id_returned():
+    """Мітка візиту (P-2026-12-08-01): підміна приймає attribution у /book і /book-group
+    і віддає той самий conv_id у відповіді броні та в get_booking."""
+    fake = FakeBackofficeClient()
+    client = real_client_over(fake)
+    att = {"visit_id": "0" * 32, "utm_source": "facebook", "fbclid": "IwAR0test"}
+    b = client.create_booking(APT_A, "2099-01-01", "2099-01-03", 2, "Тест", "+380000000000",
+                              attribution=att)
+    assert fake.last_booking["attribution"] == att
+    assert b["conv_id"] and client.get_booking(b["booking_id"])["conv_id"] == b["conv_id"]
+    g = client.create_group_booking([{"apartment_id": APT_A, "guests": 2},
+                                     {"apartment_id": APT_B, "guests": 3}],
+                                    "2099-02-01", "2099-02-03", "Тест", "+380000000000",
+                                    attribution=att)
+    assert fake.group_requests[-1]["attribution"] == att
+    assert g["conv_id"] == client.get_booking(g["booking_id"])["conv_id"] != b["conv_id"]
+    client.create_booking(APT_A, "2099-03-01", "2099-03-03", 2, "Тест", "+380000000000")
+    assert fake.last_booking["attribution"] is None             # старий клієнт без поля
+
+
 # --- спека 108: група через справжній клієнт поверх підміни --------------------------
 
 def test_group_quote_and_booking_over_real_client():

@@ -477,7 +477,8 @@ class BackofficeClient:
                        guests: int, name: str, phone: str,
                        coupon_phone: str = "",
                        coupon_expected: str = "",
-                       idempotency_key: str = "") -> dict:
+                       idempotency_key: str = "",
+                       attribution: dict | None = None) -> dict:
         """Спека 107 бек-офісу: кожен POST /book несе Idempotency-Key — один на
         спробу бронювання (app.py бере його з форми); порожній → свій uuid4.
         Тіло серіалізується ОДИН раз, тож повтор везе побайтно те саме, що й перша
@@ -500,6 +501,9 @@ class BackofficeClient:
                 # the widget SHOWED the -500 — backoffice fails closed (409
                 # coupon_unavailable) instead of silently charging full price
                 payload["coupon_expected"] = "1"
+        if attribution:
+            # мітка візиту (visit.py): необов'язкове поле, у тому самому тілі, що й решта
+            payload["attribution"] = attribution
         return self._post_idempotent("/api/public/book", payload, key, "book")
 
     def _post_idempotent(self, path: str, payload: dict, key: str, call: str,
@@ -592,7 +596,8 @@ class BackofficeClient:
         return r.json()
 
     def create_group_booking(self, items: list, check_in: str, check_out: str,
-                             name: str, phone: str, idempotency_key: str = "") -> dict:
+                             name: str, phone: str, idempotency_key: str = "",
+                             attribution: dict | None = None) -> dict:
         """Спека 108: одна оплата за 2–6 кімнат. items — [{"apartment_id", "guests"}],
         перша — головна заявка. Той самий цикл повторів і той самий ключ, що в /book."""
         key = idempotency_key or str(uuid.uuid4())
@@ -604,6 +609,8 @@ class BackofficeClient:
             "name": name,
             "phone": phone,
         }
+        if attribution:
+            payload["attribution"] = attribution
         return self._post_idempotent("/api/public/book-group", payload, key, "book_group",
                                      rooms=len(items))
 

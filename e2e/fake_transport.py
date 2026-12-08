@@ -176,7 +176,8 @@ class FakeHTTPSession:
                     return _FakeResponse(201, b.create_group_booking(
                         body.get("items"), body.get("check_in"), body.get("check_out"),
                         body.get("name", ""), body.get("phone", ""),
-                        idempotency_key=headers.get("Idempotency-Key", "")))
+                        idempotency_key=headers.get("Idempotency-Key", ""),
+                        attribution=body.get("attribution")))
                 except BackofficeError as e:
                     return _FakeResponse(_GROUP_STATUS.get(str(e), 400), e.data or {"error": str(e)})
         return _FakeResponse(404, {"error": "not_found"})

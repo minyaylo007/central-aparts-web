@@ -213,6 +213,10 @@ def test_every_get_route_is_own_404_prefix(app):
         # лише маршрути сайту: e2e/fake_wsgi.py у тому ж процесі вішає /__fake__/state
         if app.view_functions[rule.endpoint].__module__.split(".")[0] not in ("app", "analytics"):
             continue
+        # файл-ключ IndexNow /<ключ>.txt: чужий /<щось>.txt — словник сканера (scan=1),
+        # а не наше мертве посилання; стереже tests/test_indexnow.py
+        if rule.endpoint == "indexnow_key_file":
+            continue
         sample = re.sub(r"<[^>]+>", "x", rule.rule)
         assert _OWN_404_RE.match(sample), rule.rule
 
@@ -287,6 +291,8 @@ def test_no_route_falls_under_scan_rule(app):
         if rule.endpoint == "static":
             continue
         if app.view_functions[rule.endpoint].__module__.split(".")[0] not in ("app", "analytics"):
+            continue
+        if rule.endpoint == "indexnow_key_file":      # див. test_every_get_route_is_own_404_prefix
             continue
         sample = re.sub(r"<[^>]+>", "x", rule.rule)
         for method in sorted((rule.methods or set()) - {"OPTIONS"}):

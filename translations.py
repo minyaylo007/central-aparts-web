@@ -258,6 +258,8 @@ TRANSLATIONS = {
         "hero_headline": "Апартаменти в серці Чернівців",
         "hero_lead": "Дизайнерський інтер'єр, самостійний заїзд 24/7 і ціна напряму — без комісій.",
         "hero_rating": "9,6 на Booking",
+        # резервне живлення (слово власника 09.12): один ключ на всі місця — доповнювати тут, шаблони не чіпати
+        "backup_power": "Резервне живлення — до 10 годин без світла",
         "hero_aria": "Головний банер",
         "hero_img_alt": "Інтер'єр апартаментів Central Square — тепле дерево та мікроцемент",
         "hero_search_aria": "Швидкий пошук дат",
@@ -519,6 +521,7 @@ TRANSLATIONS = {
         "hero_headline": "Apartments in the heart of Chernivtsi",
         "hero_lead": "Designer interiors, 24/7 self check-in and a direct price — no commission.",
         "hero_rating": "9.6 on Booking",
+        "backup_power": "Backup power — up to 10 hours in an outage",
         "hero_aria": "Main banner",
         "hero_img_alt": "Central Square apartment interior — warm wood and microcement",
         "hero_search_aria": "Quick date search",

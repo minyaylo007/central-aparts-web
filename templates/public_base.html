@@ -26,6 +26,9 @@
   <meta name="twitter:image" content="{{ og_image_url | trim }}">
   <link rel="canonical" href="{{ config.SITE_URL }}{{ request.path }}">
   {% block robots_meta %}{% endblock %}
+  {# Сайт завжди світлий (09.12): браузер не має перефарбовувати сторінку під темну тему телефона #}
+  <meta name="color-scheme" content="only light">
+  <meta name="darkreader-lock">
   <meta name="theme-color" content="#E9E3D8">
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="apple-touch-icon" href="/static/favicon.svg">

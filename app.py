@@ -185,7 +185,8 @@ _SCAN_404_RE = re.compile(
     # ще фід каталогу Meta /feeds/meta-catalog.csv). Звідси ж
     # *.json на будь-якій глибині. /.well-known/ (security.txt) — не наш, але й не сканер.
     # Маршрут із розширенням — у виняток, інакше впаде test_no_route_falls_under_scan_rule.
-    r"|^(?!/\.well-known/|/(favicon\.ico|robots\.txt|sitemap\.xml|feeds/meta-catalog\.csv)$)"
+    r"|^(?!/\.well-known/|/(favicon\.ico|robots\.txt|sitemap\.xml|feeds/meta-catalog\.csv"
+    r"|ig-media/[\w.-]+\.(jpe?g|mp4))$)"
     r".*\.[A-Za-z0-9]+$"
     # 31.10: /api/ повз наші API (/api/config, /api/v1/version) — сканер. Наші /api/ кличе
     # лише наш JS, гість їх не набирає і зовнішніх посилань на них нема, тож повтор чужого
@@ -211,7 +212,7 @@ _OWN_POST_RE = re.compile(r"^/(book[\w-]*|t|stats[\w-]*|api/(coupon|ux)[\w-]*)(/
 _OWN_404_RE = re.compile(
     r"^(/en)?/(apartment[\w-]*|book[\w-]*|confirmed[\w-]*|api/" + _OWN_API
     + r"|t|stats[\w-]*|lang"
-    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|feeds)(/|$)")
+    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|feeds|ig-media)(/|$)")
 
 
 def _is_scan_404(path: str, method: str) -> bool:
@@ -822,9 +823,29 @@ def robots_txt():
     # коли на нього вказує robots.txt. Службове (JSON-ручки, панель, перемикач мови) — не індексуємо.
     root = Config.SITE_URL.rstrip("/")
     body = ("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /stats\nDisallow: /lang/\n"
+            "Disallow: /ig-media/\n"
             f"Sitemap: {root}/sitemap.xml\n")
     from flask import Response
     return Response(body, mimetype="text/plain")
+
+
+_IG_MEDIA_NAME_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|jpeg|mp4)")
+
+
+@app.route("/ig-media/<name>")
+def ig_media(name):
+    """Файл публікації Instagram: Meta забирає jpg / mp4 сама за публічною https-адресою.
+    Один плоский каталог Config.IG_MEDIA_DIR (поза репо); не задано — 404. Імʼя — лише
+    літери, цифри, дефіс, підкреслення, крапка і розширення .jpg / .jpeg / .mp4; вкладені
+    шляхи сюди не доходять (конвертер <name> не бере «/»), решту відсікає вираз, а
+    send_from_directory ще раз не випускає за межі каталогу. conditional=True — запити
+    Range для роликів. Не для пошуковиків: X-Robots-Tag і Disallow у robots.txt, у sitemap нема."""
+    folder = Config.IG_MEDIA_DIR
+    if not folder or not _IG_MEDIA_NAME_RE.fullmatch(name):
+        abort(404)
+    resp = send_from_directory(os.path.abspath(folder), name, conditional=True)
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
 
 
 @app.route("/sitemap.xml")

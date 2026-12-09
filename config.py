@@ -76,6 +76,10 @@ class Config:
     ANALYTICS_DB: str = os.environ.get("ANALYTICS_DB", "").strip()
     STATS_KEY: str = os.environ.get("STATS_KEY", "").strip()
 
+    # Файли публікацій Instagram (маршрут /ig-media/<імʼя> в app.py): каталог на диску поза
+    # репо, звідки Meta забирає jpg / mp4 за публічною адресою. Не задано — маршрут дає 404.
+    IG_MEDIA_DIR: str = os.environ.get("SITE_IG_MEDIA_DIR", "").strip()
+
     # Site
     SITE_URL: str = os.environ.get("SITE_URL", "https://www.central-aparts.store")
 

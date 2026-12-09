@@ -140,8 +140,9 @@ def test_us4_lines_distinct(client, real_client, fresh_logs, caplog):
     def down(method, path, params, headers, body):
         raise requests.ConnectionError("stub backoffice down")
 
-    session.route = down
+    session.route = lambda *a: StubResponse(500, {"error": "boom"})
     assert client.get(QUOTE_URL).status_code == 503                 # quote_api_error
+    session.route = down       # з 09.12 обрив у читанні — backoffice_unavailable; запис — як був
     assert client.post("/book/apt-uuid-a", data=BOOK_FORM).status_code == 302
     events = {r.getMessage().split(" ", 1)[0]: r for r in caplog.records}
     for event in ("backoffice_busy", "backoffice_unavailable", "book_backoffice_unavailable",

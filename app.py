@@ -88,7 +88,10 @@ def _busy_json(retry_after: int):
     """Spec 002: the ceiling refused (or the backoffice said «temporarily
     unavailable») — 503 busy. main.js only checks r.ok, so for the widget this is
     the same as today's 503 unavailable; Retry-After is for caches and robots.
-    The client already logged the event — no line here."""
+    The client already logged the event (WARNING backoffice_unavailable / backoffice_busy)
+    — no line here, and no ERROR http_5xx on top of it: an expected «try later» is one
+    WARNING, not a server error (09.12.2026)."""
+    g.exception_logged = True
     return jsonify({"error": "busy"}), 503, {"Retry-After": str(retry_after)}
 
 
@@ -1047,6 +1050,19 @@ def set_lang(code):
 @app.errorhandler(404)
 def not_found(e):
     return render_template("public_error.html", code=404), 404
+
+
+@app.errorhandler(BackofficeUnavailable)
+@app.errorhandler(BackofficeBusy)
+def backoffice_unavailable(e):
+    """Сторінка без кешу, а бек-офіс недоступний (429/503, таймаут, обрив) або наша
+    стеля відмовила: не «помилка сервера», а «спробуйте за хвилину», 503 з Retry-After.
+    Клієнт уже записав подію в журнал — тут рядка нема, і ERROR http_5xx поверх неї
+    теж (як у _busy_json)."""
+    g.exception_logged = True
+    retry_after = getattr(e, "retry_after", None) or 5
+    return (render_template("public_error.html", code=503), 503,
+            {"Retry-After": str(retry_after), "Cache-Control": "no-store"})
 
 
 @app.errorhandler(500)

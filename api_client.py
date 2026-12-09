@@ -84,6 +84,23 @@ def _raise_if_unavailable(r, call: str) -> None:
         raise BackofficeUnavailable(r.status_code, retry_after, call)
 
 
+# 09.12.2026: бек-офіс ~20 с не відповідав (перезапуск) — ReadTimeout і ConnectionError у
+# читанні йшли в 500 і ERROR unhandled_exception. Це та сама очікувана недоступність, що
+# 503: той самий виняток і той самий рядок журналу (подія і call= → той самий підпис у
+# сторожа журналів), лише status=none і клас винятку. Текст винятку requests несе URL із
+# query — у журнал не йде. Без повтору: чекати бек-офіс у воркері нема сенсу. Лише читання:
+# /book і /book-group (_post_idempotent) сюди не входять.
+_NETWORK_ERRORS = (requests.ConnectionError, requests.Timeout)
+
+
+def _network_unavailable(e: Exception, call: str) -> "BackofficeUnavailable":
+    quiet = getattr(_stale_fallback, "quiet", False)
+    _unavailable_log.warn("status=none cause=%s retry_after=none call=%s", type(e).__name__,
+                          call, key="quiet" if quiet else None,
+                          level=logging.INFO if quiet else logging.WARNING)
+    return BackofficeUnavailable(503, None, call)
+
+
 # ---------------------------------------------------------------------------
 # Ceiling of simultaneous backoffice calls per process (spec 002). n == 0 — off.
 # ---------------------------------------------------------------------------
@@ -359,19 +376,26 @@ class BackofficeClient:
             "Content-Type": "application/json",
         })
 
+    def _get_once(self, call: str, url: str, params=None, headers=None):
+        """Один GET під нашою стелею; обрив зв'язку й таймаут → BackofficeUnavailable
+        (див. _NETWORK_ERRORS). `from None`: ланцюжок винятку requests несе URL."""
+        try:
+            with _slots.slot(call):
+                return self._session.get(url, params=params, headers=headers, timeout=10)
+        except _NETWORK_ERRORS as e:
+            raise _network_unavailable(e, call) from None
+
     def _get_read(self, call: str, path: str, params=None, headers=None):
         """GET публічного читання під стелею бек-офісу з одним повтором на 429 (див.
         READ_RETRY_MAX_S). Повертає відповідь після _raise_if_unavailable; call — вид
         звернення для журналу, ніколи не його параметри."""
         url = f"{self.base}{path}"
-        with _slots.slot(call):
-            r = self._session.get(url, params=params, headers=headers, timeout=10)
+        r = self._get_once(call, url, params, headers)
         if r.status_code == 429:
             retry_after = _parse_retry_after(r.headers.get("Retry-After"))
             if retry_after is not None and retry_after <= READ_RETRY_MAX_S:
                 _sleep(retry_after)                   # поза слотом стелі
-                with _slots.slot(call):
-                    r = self._session.get(url, params=params, headers=headers, timeout=10)
+                r = self._get_once(call, url, params, headers)
                 ok = r.status_code not in (429, 503)
                 _retry_log.warn("call=%s ok=%d status=%d", call, ok, r.status_code,
                                 key=ok, level=logging.INFO)
@@ -615,8 +639,11 @@ class BackofficeClient:
                                      rooms=len(items))
 
     def get_booking(self, booking_id: str) -> Optional[dict]:
-        r = self._session.get(f"{self.base}/api/public/booking/{booking_id}",
-                              timeout=10)
+        try:
+            r = self._session.get(f"{self.base}/api/public/booking/{booking_id}",
+                                  timeout=10)
+        except _NETWORK_ERRORS as e:
+            raise _network_unavailable(e, "booking") from None
         _raise_if_unavailable(r, "booking")
         if r.status_code == 404:
             return None

@@ -61,6 +61,7 @@ def failing(request, client, monkeypatch):
     real._session = _FailingSession(request.param)
     set_client(real)                       # поверх mock_client; розбирає conftest
     api_client._ttl_cache.clear()
+    api_client._unavailable_log._last.clear()      # ліміт 1 рядок/с — з чистого аркуша
     yield request.param
     api_client._ttl_cache.clear()
 
@@ -102,6 +103,17 @@ def test_backoffice_failure_logs_no_guest_data(client, failing, caplog, name, ca
     assert r.status_code == status
     _assert_no_guest_data(caplog.text)
     err, code = ("HTTPError", "500") if failing == "http500" else ("ConnectionError", "none")
+    if failing == "connection" and name not in ("coupon", "book"):
+        # з 09.12 обрив зв'язку в GET-читанні — BackofficeUnavailable: клієнт пише один
+        # WARNING backoffice_unavailable з класом винятку, JSON-ручки свого рядка не пишуть
+        msgs = [x.getMessage() for x in caplog.records]
+        assert any(m.startswith("backoffice_unavailable status=none cause=ConnectionError ")
+                   for m in msgs)
+        assert "unhandled_exception" not in caplog.text
+        if status == 503:
+            assert not any(m.split(" ", 1)[0] in events for m in msgs)
+            return
+        err = "BackofficeUnavailable"
     for event in events:
         [rec] = [x for x in caplog.records if x.getMessage().split(" ", 1)[0] == event]
         assert f" err={err} status={code} " in rec.getMessage()

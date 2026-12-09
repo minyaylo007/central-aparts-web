@@ -1858,3 +1858,35 @@ strong, b { font-weight: 600; color: var(--ink); }
   .hero-trust-power { font-size: 0.78rem; letter-spacing: -0.01em; }
   .apt-detail-power { font-size: 0.76rem; padding: 0.35rem 0.65rem; letter-spacing: -0.01em; }
 }
+
+/* 09.12: сторінка міста /chernivtsi — текст-відповідь: де ми, як дістатися, що поруч */
+.city-page { padding: calc(var(--nav-h) + 2.4rem) 0 clamp(3rem, 7vw, 5rem); background: var(--porcelain); }
+.city-head { max-width: 46rem; margin-bottom: 2.2rem; }
+.city-lead { font-size: 1.08rem; line-height: 1.7; color: var(--stone); margin: 0; }
+.city-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2rem 3.2rem; align-items: start; }
+.city-block { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-card); padding: 1.6rem 1.7rem; margin-bottom: 1.2rem; }
+.city-block p { color: var(--stone); line-height: 1.75; margin: 0 0 0.8rem; }
+.city-block p:last-child { margin-bottom: 0; }
+.city-block .bi-geo-alt { color: var(--clay); }
+.city-h2 { font-family: var(--font-display); font-size: 1.7rem; font-weight: 600; color: var(--ink); margin: 0 0 0.9rem; }
+.city-h3 { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--stone); margin: 1.1rem 0 0.4rem; }
+.city-link { font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.city-sights { margin: 0; }
+.city-sight { padding: 0.85rem 0; border-top: 1px solid var(--line); }
+.city-sight:first-child { border-top: none; padding-top: 0; }
+.city-sight:last-child { padding-bottom: 0; }
+.city-sight dt { font-weight: 600; color: var(--ink); margin-bottom: 0.2rem; }
+.city-sight dd { margin: 0; color: var(--stone); line-height: 1.7; }
+.city-aside { position: sticky; top: calc(var(--nav-h) + 24px); }
+.city-figure { margin: 0; border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--shadow-card); background: var(--surface); }
+.city-figure img { display: block; width: 100%; height: auto; }
+.city-figure figcaption { padding: 0.8rem 1.1rem; font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+.city-figure figcaption i { color: var(--clay); }
+.city-cta { margin-top: 1.4rem; padding: 1.8rem 1.7rem; border-radius: var(--r-xl); background: var(--sage-wash); text-align: center; }
+.city-cta .city-h2 { margin-bottom: 1.1rem; }
+@media (max-width: 991.98px) {
+  .city-layout { grid-template-columns: minmax(0, 1fr); }
+  .city-aside { position: static; order: -1; }
+  .city-page { padding-top: calc(var(--nav-h) + 1.4rem); }
+  .city-block { padding: 1.3rem 1.2rem; }
+}

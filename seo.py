@@ -17,7 +17,11 @@ CHECKIN_TIME, CHECKOUT_TIME = "14:00", "11:00"           # ті самі, що �
 FAQ_COUNT = 5                                            # faq_q1..5 / faq_a1..5 у translations.py
 HREFLANG = {"ua": "uk", "en": "en"}
 # сторінки з постійною адресою для кожної мови: /шлях (ua) і /шлях?lang=en
-LANG_ENDPOINTS = ("home", "apartment_detail")
+LANG_ENDPOINTS = ("home", "apartment_detail", "city")
+CITY_PATH = "/chernivtsi"                                # сторінка-відповідь: де ми, як дістатися, що поруч
+CITY_FAQ_COUNT = 5                                       # city_faq_q1..5 / city_faq_a1..5
+CITY_NEAR = (1, 2, 3)                                    # city_sight<N>_*: поруч пішки (площа, Кобилянської)
+CITY_MORE = (4, 5, 6, 7)                                 # решта міста — без відстаней: їх не міряли
 
 
 def _root() -> str:
@@ -111,15 +115,55 @@ def home_ld(apartments: list, lang: str, guests_max: int) -> list:
              "name": _apt_name(a), "url": lang_url(f"/apartment/{a.get('id')}", lang),
              "occupancy": _occupancy(guests_max)}
             for a in apartments]
-    faq_page = {
+    return [lodging, _faq_ld(f"{root}/#faq", faq(lang), lang)]
+
+
+def _faq_ld(node_id: str, pairs: list, lang: str) -> dict:
+    return {
         "@context": "https://schema.org",
         "@type": "FAQPage",
-        "@id": f"{root}/#faq",
+        "@id": node_id,
         "inLanguage": HREFLANG.get(lang, "uk"),
         "mainEntity": [{"@type": "Question", "name": q,
-                        "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq(lang)],
+                        "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in pairs],
     }
-    return [lodging, faq_page]
+
+
+# ---------------------------------------------------------------------------
+# Сторінка міста /chernivtsi — ті самі рядки бачить гість, отримує розмітка і /llms-full.txt
+# ---------------------------------------------------------------------------
+
+def city_faq(lang: str) -> list:
+    t = get_t(lang)
+    return [(t(f"city_faq_q{i}"), t(f"city_faq_a{i}")) for i in range(1, CITY_FAQ_COUNT + 1)]
+
+
+def city_sights(lang: str, numbers: tuple) -> list:
+    """Пари (назва, одне речення). Факти — зі scripts/ig_rubrics.json, де в кожного два джерела."""
+    t = get_t(lang)
+    return [(t(f"city_sight{i}_name"), t(f"city_sight{i}_text")) for i in numbers]
+
+
+def city_ld(lang: str) -> list:
+    """TouristDestination (місто з памʼятками й нашим будинком у ньому) + FAQPage сторінки міста.
+    Координат міста, відстаней і рейтингів тут нема: їх ніхто не міряв."""
+    t = get_t(lang)
+    root = _root()
+    destination = {
+        "@context": "https://schema.org",
+        "@type": "TouristDestination",
+        "@id": f"{root}{CITY_PATH}#destination",
+        "name": t("city_name"),
+        "description": t("city_about"),
+        "url": lang_url(CITY_PATH, lang),
+        "inLanguage": HREFLANG.get(lang, "uk"),
+        "address": {"@type": "PostalAddress", "addressLocality": t("city_name"), "addressCountry": "UA"},
+        "includesAttraction": [{"@type": "TouristAttraction", "name": name, "description": text}
+                               for name, text in city_sights(lang, CITY_NEAR + CITY_MORE)],
+        "containsPlace": {"@type": "LodgingBusiness", "@id": f"{root}/#lodging", "name": BRAND,
+                          "url": lang_url("/", lang), "address": _address(lang), "geo": GEO},
+    }
+    return [destination, _faq_ld(f"{root}{CITY_PATH}#faq", city_faq(lang), lang)]
 
 
 def apartment_ld(apt: dict, lang: str, guests_max: int) -> dict:
@@ -213,7 +257,7 @@ def llms_txt(catalog: dict, guests_max: int, full: bool = False) -> str:
         out += [f"## {t('llms_h_pages')}", "",
                 f"- [{t('llms_home_link')}]({lang_url('/', lang)}): {t('footer_tagline')}"]
         out += [_apartment_line(a, lang) for a in apartments]
-        out.append("")
+        out += [f"- [{t('city_llms_link')}]({lang_url(CITY_PATH, lang)}): {t('city_where_text')}", ""]
     if not full:
         out += ["## Optional", "",
                 f"- [llms-full.txt]({root}/llms-full.txt): {en('llms_full_note')}", ""]
@@ -228,6 +272,12 @@ def llms_txt(catalog: dict, guests_max: int, full: bool = False) -> str:
                 out += [f"{t('llms_amenities')}: {'; '.join(own)}.", ""]
             out += [f"{t('llms_capacity_one').replace('{g}', str(guests_max))}", ""]
         out += [f"## {t('faq_title')}", ""]
-        for q, a in faq(lang):
+        for q, a in faq(lang) + city_faq(lang):
             out += [f"**{q}**", "", a, ""]
+        out += [f"## {t('city_route_title')}", "", t("city_train_text"), "", t("city_road_text"), "",
+                f"## {t('city_near_title')}", ""]
+        out += [f"- {name}: {text}" for name, text in city_sights(lang, CITY_NEAR)]
+        out += ["", f"## {t('city_more_title')}", "", t("city_about"), ""]
+        out += [f"- {name}: {text}" for name, text in city_sights(lang, CITY_MORE)]
+        out.append("")
     return "\n".join(out)

@@ -35,6 +35,7 @@ def main(out_dir: str) -> None:
         "apartment-flash": None,  # POST без полів → flash «заповніть усі поля» над сторінкою
         "confirmed": "/booking-confirmed?ref=dump-1",
         "error": "/apartment/no-such-apartment",
+        "city": "/chernivtsi",
     }
     manifest = {}
     for name, path in pages.items():

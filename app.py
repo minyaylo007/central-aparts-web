@@ -62,12 +62,18 @@ app.register_blueprint(analytics_bp)   # своя статистика: POST /t 
 GUESTS_MAX = 4
 
 
+def _local_url(path: str, lang: str) -> str:
+    """Внутрішнє посилання з постійною мовною адресою: /шлях (ua) або /шлях?lang=en."""
+    return path if lang == DEFAULT_LANG else f"{path}?lang={lang}"
+
+
 @app.context_processor
 def inject_globals():
     lang = session.get("lang", DEFAULT_LANG)
     return dict(t=get_t(lang), lang=lang, config=Config,
                 current_year=datetime.now().year, static_url=static_url,
                 critical_css=critical_css, guests_max=GUESTS_MAX,
+                city_url=_local_url(seo.CITY_PATH, lang),
                 page_links=seo.page_links(request.endpoint, request.path, lang))
 
 
@@ -227,7 +233,7 @@ _OWN_POST_RE = re.compile(r"^/(book[\w-]*|t|stats[\w-]*|api/(coupon|ux)[\w-]*)(/
 _OWN_404_RE = re.compile(
     r"^(/en)?/(apartment[\w-]*|book[\w-]*|confirmed[\w-]*|api/" + _OWN_API
     + r"|t|stats[\w-]*|lang"
-    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|llms(-full)?\.txt|feeds|ig-media)(/|$)")
+    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|llms(-full)?\.txt|feeds|ig-media|chernivtsi[\w-]*)(/|$)")
 
 
 def _is_scan_404(path: str, method: str) -> bool:
@@ -357,6 +363,17 @@ def apartment_detail(apt_id):
             _log_backoffice_error("apartment_list_for_group_error", e, logging.WARNING)
     return render_template("public_apartment.html", apt=apt, availability=availability,
                            other_apts=other_apts, apt_ld=seo.apartment_ld(apt, lang, GUESTS_MAX))
+
+
+@app.route(seo.CITY_PATH)
+def city():
+    """Сторінка-відповідь «де це, як дістатися, що поруч». Лише рядки translations.py:
+    бек-офіс не потрібен, тож сторінка жива й тоді, коли каталог недоступний."""
+    lang = session.get("lang", DEFAULT_LANG)
+    return render_template("public_city.html", city_ld=seo.city_ld(lang),
+                           near=seo.city_sights(lang, seo.CITY_NEAR),
+                           more=seo.city_sights(lang, seo.CITY_MORE), city_faq=seo.city_faq(lang),
+                           home_url=_local_url("/", lang))
 
 
 @app.route("/api/availability/<apt_id>")
@@ -880,7 +897,7 @@ def ig_media(name):
 
 @app.route("/sitemap.xml")
 def sitemap_xml():
-    paths = ["/"]                        # канонічний хост — seo.lang_url, див. robots_txt
+    paths = ["/", seo.CITY_PATH]         # канонічний хост — seo.lang_url, див. robots_txt
     try:
         for a in _public_apartments(get_client().list_apartments(lang=DEFAULT_LANG)):
             paths.append(f"/apartment/{a.get('id')}")

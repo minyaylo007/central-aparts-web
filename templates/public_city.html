@@ -1,0 +1,89 @@
+{% extends "public_base.html" %}
+{# Сторінка-відповідь (09.12): де ми, як дістатися, що поруч. Лише рядки translations.py —
+   факти про місто зі scripts/ig_rubrics.json; відстаней і хвилин тут нема, їх не міряли.
+   Кнопка на вибір дат — одна, внизу. #}
+{% set critical_group = 'other' %}
+{% block nav_class %}nav-solid{% endblock %}
+{% block title %}{{ t("city_title") }}{% endblock %}
+{% block meta_desc %}{{ t("city_meta_desc") }}{% endblock %}
+{% block og_title %}{{ t("city_h1") }}{% endblock %}
+{% block og_desc %}{{ t("city_meta_desc") }}{% endblock %}
+
+{% block head_extra %}
+{# TouristDestination + FAQPage збирає seo.city_ld з тих самих рядків, що нижче на сторінці #}
+{% for node in city_ld %}
+<script type="application/ld+json">{{ node | tojson }}</script>
+{% endfor %}
+{% endblock %}
+
+{% macro pairs(items) %}
+<dl class="city-sights">
+  {% for name, text in items %}
+  <div class="city-sight">
+    <dt>{{ name }}</dt>
+    <dd>{{ text }}</dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+
+{% block content %}
+<article class="city-page" data-testid="city-page">
+  <div class="container">
+
+    <header class="city-head">
+      <span class="kicker">{{ t("city_name") }}</span>
+      <h1 class="section-title">{{ t("city_h1") }}</h1>
+      <p class="city-lead">{{ t("city_lead") }}</p>
+    </header>
+
+    <div class="city-layout">
+      <div class="city-body">
+        <section class="city-block" id="where">
+          <h2 class="city-h2">{{ t("city_where_title") }}</h2>
+          <p><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ t("city_where_text") }}</p>
+          <p>{{ t("city_where_guide") }}</p>
+          <p><a class="city-link" href="https://maps.google.com/?q=Holovna+Street+51,+Chernivtsi,+Ukraine" target="_blank" rel="noopener">{{ t("location_btn") }}</a></p>
+        </section>
+
+        <section class="city-block" id="route">
+          <h2 class="city-h2">{{ t("city_route_title") }}</h2>
+          <h3 class="city-h3">{{ t("city_train_title") }}</h3>
+          <p>{{ t("city_train_text") }}</p>
+          <h3 class="city-h3">{{ t("city_road_title") }}</h3>
+          <p>{{ t("city_road_text") }}</p>
+        </section>
+
+        <section class="city-block" id="nearby">
+          <h2 class="city-h2">{{ t("city_near_title") }}</h2>
+          {{ pairs(near) }}
+        </section>
+
+        <section class="city-block" id="more">
+          <h2 class="city-h2">{{ t("city_more_title") }}</h2>
+          <p>{{ t("city_about") }}</p>
+          {{ pairs(more) }}
+        </section>
+
+        <section class="city-block" id="answers">
+          <h2 class="city-h2">{{ t("city_faq_title") }}</h2>
+          {{ pairs(city_faq) }}
+        </section>
+      </div>
+
+      <aside class="city-aside">
+        <figure class="city-figure">
+          <img src="/static/img/hero.webp" alt="{{ t('city_img_alt') }}" width="1024" height="683" decoding="async">
+          <figcaption><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ t("address") }}</figcaption>
+        </figure>
+      </aside>
+    </div>
+
+    <div class="city-cta">
+      <h2 class="city-h2">{{ t("city_cta_title") }}</h2>
+      <a href="{{ home_url }}" class="btn-clay" data-testid="city-cta">{{ t("city_cta_btn") }}</a>
+    </div>
+
+  </div>
+</article>
+{% endblock %}

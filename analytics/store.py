@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS recordings (
 );
 CREATE INDEX IF NOT EXISTS recordings_sid ON recordings(sid, ts);
 CREATE INDEX IF NOT EXISTS recordings_day ON recordings(day);
+CREATE TABLE IF NOT EXISTS ai_hits (
+  day TEXT NOT NULL, bot TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, bot, kind)
+);
 """
 
 _ready: set = set()

@@ -45,8 +45,18 @@ ERROR/WARNING/Traceback хвиля не глушить.
 ім'я події та очищений шлях. Усе знайдене за прогін — ОДИН рядок через
 команду сповіщення `<NOTIFY> site <рядок>` (Enter у чаті дирижера = одне повідомлення).
 
+Instagram (з 09.12): той самий прогін читає журнали юнітів черги публікацій і продовження
+токена (SITE_IG_UNITS) зі своїм курсором. Будить рядок помилки скрипта (починається з
+«ig_queue: » або «ig_publish: » і не є «нема чого публікувати» чи «опубліковано …»), Traceback
+і рядок systemd «Failed with result …» про ці юніти. Успіх, порожня черга, ig_token_refreshed —
+ні. У повідомленні — ім'я юніта й текст помилки: токени, query в адресах і довгі
+ідентифікатори вирізано, текст обрізано. Та сама причина — один раз на добу (черга
+запускається що 30 хв: мертвий токен інакше будив би щогодини), нова причина — одразу.
+
 Місця беруться з середовища, типові значення виводяться з розташування чекауту:
   SITE_UNIT        юніт сайту (типово <користувач>-central-aparts-site)
+  SITE_IG_UNITS    юніти Instagram через пробіл або кому (типово <SITE_UNIT>-ig-queue і
+                   <SITE_UNIT>-ig-refresh); «-» — не читати жодного
   SITE_DATA_DIR    тека стану й бази статистики (типово <чекаут>-data поруч із чекаутом)
   SITE_NOTIFY_CMD  команда сповіщення, ОБОВ'ЯЗКОВА: типового значення нема; без неї сторож
                    пише помилку в stderr і виходить з кодом 2 (а не мовчить)
@@ -76,6 +86,16 @@ DB_PATH = os.path.join(DATA_DIR, "analytics.db")
 LEAD_SAY = os.environ.get("SITE_NOTIFY_CMD") or ""
 WHERE = f"journalctl --user -u {UNIT}"
 
+
+def _ig_units(raw, unit):
+    if raw is None or not raw.strip():
+        return (f"{unit}-ig-queue", f"{unit}-ig-refresh")
+    return tuple(u.removesuffix(".service") for u in re.split(r"[\s,]+", raw.strip())
+                 if u and u != "-")
+
+
+IG_UNITS = _ig_units(os.environ.get("SITE_IG_UNITS"), UNIT)
+
 HOUR = 3600
 FIRST_RUN_LOOKBACK = 600      # перший запуск без курсора — останні 10 хв, не вся історія
 REPEAT_404 = 5                # той самий 404-шлях стільки разів за годину — сигнал
@@ -95,6 +115,9 @@ SLOW_API_MS = 10_000
 MAX_TS_PER_SIG = 2000         # стеля списку міток на підпис (потоп не роздуває стан)
 MAX_ITEMS = 6                 # скільки підписів влазить у рядок, решта — «і ще K»
 BEACON_QUIET_S = 24 * HOUR    # стільки без прийнятої пачки маяка — сигнал, раз на добу
+IG_PREFIX = "IG "             # підписи юнітів Instagram
+IG_REPEAT_S = 24 * HOUR       # та сама причина Instagram — не частіше разу на добу
+IG_TEXT_CLIP = 140
 
 _LINE_RE = re.compile(r"^\[[^\]]+\] \[\d+\] \[(?P<lvl>[A-Z]+)\] (?P<msg>.*)$")
 _EVENT_RE = re.compile(r"[a-z][a-z0-9_]{2,40}")
@@ -243,11 +266,83 @@ def beacon_quiet(st, entries, now):
             f"дивись {WHERE} | grep analytics_")
 
 
+# ---------- Instagram ----------
+
+_IG_LINE_RE = re.compile(r"^(ig_queue|ig_publish): (.+)$", re.S)
+_IG_QUIET = ("нема чого публікувати", "опубліковано ")
+_IG_FAILED_RE = re.compile(r": Failed with result '([a-z\-]{1,30})'")
+_IG_SECRET_KV_RE = re.compile(
+    r"(?i)(access_token|token|secret|key|password)(\"?\s*[=:]\s*\"?)[^&\s\"',}]+")
+_IG_URL_QUERY_RE = re.compile(r"(https?://[^\s?#\"']+)[?#][^\s\"']*")
+# довгий суцільний рядок із літер і цифр (токен, id трасування): слова й дати сюди не потрапляють
+_IG_LONG_RE = re.compile(
+    r"(?=[A-Za-z0-9_\-|]*[A-Za-z])(?=[A-Za-z0-9_\-|]*\d)[A-Za-z0-9_\-|]{20,}")
+_IG_DIGITS_RE = re.compile(r"\d{9,}")
+_IG_UNIT_RE = re.compile(r"[A-Za-z0-9@_.\-]{1,80}")
+
+
+def ig_clean(text: str) -> str:
+    """Текст помилки скрипта → те, що можна показати дирижеру: один рядок, без токенів,
+    без query в адресах, без довгих ідентифікаторів; обрізано до IG_TEXT_CLIP."""
+    t = " ".join(text.split())
+    t = _IG_SECRET_KV_RE.sub(r"\1\2[redacted]", t)
+    t = _IG_URL_QUERY_RE.sub(r"\1", t)
+    t = _IG_LONG_RE.sub(":x", t)
+    t = _IG_DIGITS_RE.sub("N", t)
+    return t if len(t) <= IG_TEXT_CLIP else t[:IG_TEXT_CLIP - 1] + "…"
+
+
+def clean_unit(unit: str) -> str:
+    u = (unit or "").removesuffix(".service")
+    return u if _IG_UNIT_RE.fullmatch(u) else "ig"
+
+
+def parse_ig_line(unit: str, message: str):
+    """Підпис для рядка журналу юніта Instagram або None, якщо рядок не будить.
+    У підпис іде лише ім'я юніта (без .service) й очищений текст."""
+    name = clean_unit(unit)
+    if message.startswith("Traceback"):
+        return f"{IG_PREFIX}{name}: TRACEBACK"
+    m = _IG_LINE_RE.match(message)
+    if m:
+        if m.group(2).startswith(_IG_QUIET):
+            return None
+        return f"{IG_PREFIX}{name}: {ig_clean(m.group(2))}"
+    f = _IG_FAILED_RE.search(message)
+    if f:
+        return f"{IG_PREFIX}{name}: юніт завершився невдало (systemd: {f.group(1)})"
+    return None
+
+
+def ig_hits(entries):
+    """[(ts, повідомлення, курсор, юніт)] → [(ts, підпис, False)]."""
+    out = []
+    for ts, msg, _cur, unit in entries:
+        sig = parse_ig_line(unit, msg)
+        if sig:
+            out.append((ts, sig, False))
+    return out
+
+
 # ---------- джерела ----------
 
+def read_ig_journal(cursor, since=None):
+    """Рядки журналів юнітів Instagram: [(ts, повідомлення, курсор, юніт)]. Юніт рядка —
+    з поля журналу: _SYSTEMD_USER_UNIT у рядків скрипта, USER_UNIT у рядків systemd про юніт."""
+    if not IG_UNITS:
+        return []
+    return _journal(IG_UNITS, cursor, since, with_unit=True)
+
+
 def read_journal(cursor, since=None):
-    cmd = ["journalctl", "--user", "-u", UNIT, "-o", "json", "--no-pager",
-           "--output-fields=MESSAGE"]
+    return _journal((UNIT,), cursor, since)
+
+
+def _journal(units, cursor, since=None, with_unit=False):
+    cmd = ["journalctl", "--user", "-o", "json", "--no-pager",
+           "--output-fields=MESSAGE" + (",_SYSTEMD_USER_UNIT,USER_UNIT" if with_unit else "")]
+    for u in units:
+        cmd += ["-u", u]
     if since:
         cmd += ["--since", since]
     elif cursor:
@@ -267,7 +362,11 @@ def read_journal(cursor, since=None):
         if not isinstance(msg, str):
             continue
         ts = int(e.get("__REALTIME_TIMESTAMP", "0")) // 1_000_000 or int(time.time())
-        entries.append((ts, msg, e.get("__CURSOR")))
+        if with_unit:
+            unit = e.get("_SYSTEMD_USER_UNIT") or e.get("USER_UNIT") or ""
+            entries.append((ts, msg, e.get("__CURSOR"), unit if isinstance(unit, str) else ""))
+        else:
+            entries.append((ts, msg, e.get("__CURSOR")))
     return entries
 
 
@@ -381,14 +480,15 @@ def decide(st, hits, now):
     for sig, rec in list(sigs.items()):
         rec["ts"] = [t for t in rec["ts"] if t > now - HOUR]
         n = len(rec["ts"])
+        repeat = IG_REPEAT_S if sig.startswith(IG_PREFIX) else HOUR
         if n == 0:
-            if rec["sent"] <= now - HOUR:
+            if rec["sent"] <= now - repeat:
                 del sigs[sig]
             continue
         need = REPEAT_404 if " http_404" in sig else 1
         if n < need:
             continue
-        fresh = rec["sent"] <= now - HOUR
+        fresh = rec["sent"] <= now - repeat
         # «удвічі», але не 1 → 2: друга така сама помилка за годину — не нове повідомлення
         doubled = rec["sent_n"] and n >= max(2 * rec["sent_n"], 4)
         if fresh or doubled:
@@ -402,7 +502,10 @@ def format_line(alerts):
     parts = [f"{display_sig(sig)} ×{n}" for sig, n in alerts[:MAX_ITEMS]]
     more = len(alerts) - MAX_ITEMS
     tail = f"; і ще {more}" if more > 0 else ""
-    return f"сторож сайту: {'; '.join(parts)}{tail} — за годину; дивись {WHERE}"
+    where = WHERE
+    if any(sig.startswith(IG_PREFIX) for sig, _ in alerts):
+        where += "; Instagram — journalctl --user -u <юніт із рядка>"
+    return f"сторож сайту: {'; '.join(parts)}{tail} — за годину; дивись {where}"
 
 
 def run(state_path, db_path, dry_run, now=None, since=None):
@@ -424,6 +527,11 @@ def run(state_path, db_path, dry_run, now=None, since=None):
     if entries and entries[-1][2]:
         st["cursor"] = entries[-1][2]
 
+    ig_entries = read_ig_journal(st.get("ig_cursor"), since)
+    hits += ig_hits(ig_entries)
+    if ig_entries and ig_entries[-1][2]:
+        st["ig_cursor"] = ig_entries[-1][2]
+
     active, restarts = read_unit()
     if active != "active":
         hits.append((now, f"UNIT state={clean_segment(active)}", False))
@@ -441,7 +549,8 @@ def run(state_path, db_path, dry_run, now=None, since=None):
     line = "; ".join(x for x in (format_line(alerts) if alerts else "", quiet or "") if x)
     if dry_run:
         print(line or f"сторож сайту: тихо (рядків журналу {len(entries)}, юніт {active}, "
-                      f"рестартів {restarts}, подій бази {len(found)})")
+                      f"рестартів {restarts}, подій бази {len(found)}, "
+                      f"рядків Instagram {len(ig_entries)})")
         return 0
     rc = 0
     if line:

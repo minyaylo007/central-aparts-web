@@ -83,6 +83,11 @@ class Config:
     # Site
     SITE_URL: str = os.environ.get("SITE_URL", "https://www.central-aparts.store")
 
+    # IndexNow (https://www.indexnow.org/documentation): ключ, яким scripts/indexnow_ping.py
+    # повідомляє пошуковикам адреси з sitemap.xml; сайт віддає його файлом /<ключ>.txt у
+    # корені. Не задано або не за форматом протоколу (indexnow_key нижче) — адреса дає 404.
+    INDEXNOW_KEY: str = os.environ.get("INDEXNOW_KEY", "").strip()
+
     # Owner-only 1-UAH TEST apartments, shown on /?test=1 for payment tests.
     # The backoffice hides them from its public list, so the site fetches them
     # by direct id. Comma-separated env override if the test apt is recreated.
@@ -119,3 +124,13 @@ class Config:
     BACKOFFICE_SLOT_WAIT = float(BACKOFFICE_SLOT_WAIT)
     # межа записів кешу котирування на процес — константа, не оточення
     QUOTE_CACHE_MAX_ENTRIES: int = 2000
+
+
+# Формат ключа IndexNow за протоколом: 8–128 знаків, лише a-z, A-Z, 0-9 і дефіс.
+_INDEXNOW_KEY_RE = re.compile(r"[A-Za-z0-9-]{8,128}")
+
+
+def indexnow_key() -> str:
+    """Ключ IndexNow, якщо він заданий і за форматом протоколу; інакше порожній рядок."""
+    key = Config.INDEXNOW_KEY
+    return key if _INDEXNOW_KEY_RE.fullmatch(key) else ""

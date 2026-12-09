@@ -20,7 +20,7 @@ from flask import (Flask, render_template, request, redirect, session, jsonify, 
                    url_for, flash, send_from_directory, g)
 from markupsafe import Markup
 
-from config import Config
+from config import Config, indexnow_key
 from translations import get_t, SUPPORTED_LANGS, DEFAULT_LANG
 from api_client import (get_client, BackofficeAuthFailed, BackofficeBusy, BackofficeError,
                         BackofficeUnavailable, quote_cache_status, reset_quote_cache_status)
@@ -874,6 +874,21 @@ def robots_txt():
             f"Sitemap: {root}/sitemap.xml\n")
     from flask import Response
     return Response(body, mimetype="text/plain")
+
+
+@app.route("/<name>.txt")
+def indexnow_key_file(name):
+    """Файл-ключ IndexNow (https://www.indexnow.org/documentation, варіант 1): /<ключ>.txt у
+    корені хоста, UTF-8, усередині — сам ключ. Пошуковик читає його, щоб перевірити, що
+    адреси надіслав власник сайту (scripts/indexnow_ping.py). Ключ не заданий, не за
+    форматом або імʼя інше — 404. robots.txt і llms.txt — точні маршрути, вони старші за цей.
+    Чужий /<щось>.txt у журналі лишається scan=1 (_SCAN_404_RE, файл із розширенням): це
+    словник сканера, а не наше мертве посилання, тож у _OWN_404_RE маршруту нема навмисно."""
+    key = indexnow_key()
+    if not key or name != key:
+        abort(404)
+    from flask import Response
+    return Response(key, mimetype="text/plain")
 
 
 _IG_MEDIA_NAME_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|jpeg|mp4)")

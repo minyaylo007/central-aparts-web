@@ -45,7 +45,7 @@ AI_REFERRERS = (
     ("Copilot", "copilot.microsoft.com", ("copilot.microsoft.com", "copilot")),
 )
 
-_KINDS = {"home": "page", "apartment_detail": "page",
+_KINDS = {"home": "page", "apartment_detail": "page", "city": "city",
           "llms_txt": "llms", "llms_full_txt": "llms",
           "robots_txt": "service", "sitemap_xml": "service"}
 
@@ -56,7 +56,8 @@ def bot_name(ua: str | None) -> str | None:
 
 
 def kind_of(endpoint: str | None) -> str:
-    """page — сторінка гостя, llms — /llms*.txt, service — robots і sitemap, other — решта."""
+    """page — головна й квартира, city — сторінка міста /chernivtsi, llms — /llms*.txt,
+    service — robots і sitemap, other — решта."""
     return _KINDS.get(endpoint or "", "other")
 
 

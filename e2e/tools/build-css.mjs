@@ -37,7 +37,7 @@ const FOLD = 1.25;
 const GROUPS = {
   home: ['home', 'home-en'],
   apartment: ['apartment', 'apartment-dates', 'apartment-flash'],
-  other: ['confirmed', 'error'],
+  other: ['confirmed', 'error', 'city'],
 };
 
 const CLASS_SAFELIST = ['alert-danger', 'alert-success', 'show', 'collapsing', 'collapsed', 'fade'];

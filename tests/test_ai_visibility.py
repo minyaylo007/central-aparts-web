@@ -184,9 +184,10 @@ def test_lang_param_is_ignored_where_it_is_not_a_page_language(client, mock_clie
 def test_sitemap_lists_both_languages(client, mock_client):
     sitemap = client.get("/sitemap.xml").get_data(as_text=True)
     locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
-    assert locs[:4] == [f"{ROOT}/", f"{ROOT}/?lang=en",
+    assert locs[:6] == [f"{ROOT}/", f"{ROOT}/?lang=en",
+                        f"{ROOT}/chernivtsi", f"{ROOT}/chernivtsi?lang=en",
                         f"{ROOT}/apartment/apt-uuid-a", f"{ROOT}/apartment/apt-uuid-a?lang=en"]
-    assert sitemap.count('hreflang="x-default"') == len(locs) == 6
+    assert sitemap.count('hreflang="x-default"') == len(locs) == 8
 
 
 # ---- лічильник і звіт ------------------------------------------------------
@@ -243,7 +244,7 @@ def test_ai_report_counts_bots_and_guests_and_only_reads(client, mock_client, st
     before = os.stat(stats_db).st_mtime_ns
     assert ai_report.main(["--days", "7", "--db", stats_db]) == 0
     out = capsys.readouterr().out
-    assert "| GPTBot | 1 | 0 | 0 | 0 | 1 |" in out and "| ClaudeBot | 0 | 0 | 0 | 0 | 0 |" in out
+    assert "| GPTBot | 1 | 0 | 0 | 0 | 0 | 1 |" in out and "| ClaudeBot | 0 | 0 | 0 | 0 | 0 | 0 |" in out
     assert "| ChatGPT | chatgpt.com | 2 | 1 |" in out
     assert "| Perplexity | perplexity.ai | 1 | 1 |" in out
     assert "| Claude | claude.ai | 0 | 0 |" in out                     # бот — не гість

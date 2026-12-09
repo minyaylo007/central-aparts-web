@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from analytics.ai import AI_BOTS, AI_REFERRERS, referrer_name  # noqa: E402
 
-KINDS = ("page", "llms", "service", "other")
+KINDS = ("page", "city", "llms", "service", "other")
 
 
 def _since(days: int) -> str:
@@ -63,12 +63,12 @@ def build(con, days: int) -> str:
     if hits is None:
         L += ["_счётчика в базе ещё нет: он появляется после выката кода с таблицей ai_hits_", ""]
     else:
-        L += ["Страницы — главная и квартиры; llms — /llms.txt и /llms-full.txt; служебные — robots.txt "
+        L += ["Страницы — главная и квартиры; город — /chernivtsi; llms — /llms.txt и /llms-full.txt; служебные — robots.txt "
               "и sitemap.xml. Считаются только ответы 200.", ""]
         names = [n for n, _ in AI_BOTS] + sorted(set(hits) - {n for n, _ in AI_BOTS})
         rows = [[n] + [hits.get(n, {}).get(k, 0) for k in KINDS] + [sum(hits.get(n, {}).values())]
                 for n in names]
-        L += _table(["Робот", "Страницы", "llms", "Служебные", "Прочее", "Всего"], rows)
+        L += _table(["Робот", "Страницы", "Город", "llms", "Служебные", "Прочее", "Всего"], rows)
         L += [f"Всего заходов: {sum(r[-1] for r in rows)}", ""]
     L += ["## Гости от ИИ-помощников", "",
           "Сессия — заход с реферером этого сайта или с его utm_source; «с действием» — клик, "

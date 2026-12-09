@@ -68,7 +68,7 @@ def test_sitemap_and_robots_use_canonical_host(client, mock_client, base):
     sitemap = client.get("/sitemap.xml", base_url=base).get_data(as_text=True)
     locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
     # кожна сторінка — двома мовними адресами (tests/test_ai_visibility.py)
-    assert locs[::2] == [f"{ROOT}/", f"{ROOT}/apartment/apt-uuid-a", f"{ROOT}/apartment/apt-uuid-b"]
+    assert locs[::2] == [f"{ROOT}/", f"{ROOT}/chernivtsi", f"{ROOT}/apartment/apt-uuid-a", f"{ROOT}/apartment/apt-uuid-b"]
     assert locs[1::2] == [u + "?lang=en" for u in locs[::2]]
 
 

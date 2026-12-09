@@ -25,6 +25,8 @@ from translations import get_t, SUPPORTED_LANGS, DEFAULT_LANG
 from api_client import (get_client, BackofficeAuthFailed, BackofficeBusy, BackofficeError,
                         BackofficeUnavailable, quote_cache_status, reset_quote_cache_status)
 from analytics import bp as analytics_bp
+from analytics import ai as ai_stats
+import seo
 import visit
 
 logger = logging.getLogger(__name__)
@@ -65,7 +67,17 @@ def inject_globals():
     lang = session.get("lang", DEFAULT_LANG)
     return dict(t=get_t(lang), lang=lang, config=Config,
                 current_year=datetime.now().year, static_url=static_url,
-                critical_css=critical_css, guests_max=GUESTS_MAX)
+                critical_css=critical_css, guests_max=GUESTS_MAX,
+                page_links=seo.page_links(request.endpoint, request.path, lang))
+
+
+@app.before_request
+def lang_from_query():
+    """Постійна адреса мови для пошуковиків і ШІ-роботів: /?lang=en і /apartment/<id>?lang=en.
+    Робот cookie не тримає й /lang/<код> (редирект, закритий у robots.txt) не читає — тож мову
+    задає сама адреса; гість, що прийшов за таким посиланням, лишається цією мовою (сесія)."""
+    if request.endpoint in seo.LANG_ENDPOINTS and request.args.get("lang") in SUPPORTED_LANGS:
+        session["lang"] = request.args["lang"]
 
 
 _SITE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -188,7 +200,7 @@ _SCAN_404_RE = re.compile(
     # ще фід каталогу Meta /feeds/meta-catalog.csv). Звідси ж
     # *.json на будь-якій глибині. /.well-known/ (security.txt) — не наш, але й не сканер.
     # Маршрут із розширенням — у виняток, інакше впаде test_no_route_falls_under_scan_rule.
-    r"|^(?!/\.well-known/|/(favicon\.ico|robots\.txt|sitemap\.xml|feeds/meta-catalog\.csv"
+    r"|^(?!/\.well-known/|/(favicon\.ico|robots\.txt|sitemap\.xml|llms(-full)?\.txt|feeds/meta-catalog\.csv"
     r"|ig-media/[\w.-]+\.(jpe?g|mp4))$)"
     r".*\.[A-Za-z0-9]+$"
     # 31.10: /api/ повз наші API (/api/config, /api/v1/version) — сканер. Наші /api/ кличе
@@ -215,7 +227,7 @@ _OWN_POST_RE = re.compile(r"^/(book[\w-]*|t|stats[\w-]*|api/(coupon|ux)[\w-]*)(/
 _OWN_404_RE = re.compile(
     r"^(/en)?/(apartment[\w-]*|book[\w-]*|confirmed[\w-]*|api/" + _OWN_API
     + r"|t|stats[\w-]*|lang"
-    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|feeds|ig-media)(/|$)")
+    r"|health[\w-]*|favicon\.ico|robots\.txt|sitemap\.xml|llms(-full)?\.txt|feeds|ig-media)(/|$)")
 
 
 def _is_scan_404(path: str, method: str) -> bool:
@@ -274,6 +286,19 @@ def remember_visit(response):
     return response
 
 
+@app.after_request
+def count_ai_bot(response):
+    """Захід ШІ-робота (імена — analytics/ai.py) → +1 у лічильнику дня в базі статистики.
+    Роботи не виконують JS, тож маяк /t їх не бачить; рахуємо тут. Лише GET з відповіддю 200
+    на сторінки сайту (не статика, не панель); без адреси, без User-Agent — лише імʼя й вид."""
+    if (request.method == "GET" and response.status_code == 200 and request.endpoint
+            and request.blueprint is None and request.endpoint != "static"):
+        bot = ai_stats.bot_name(request.headers.get("User-Agent"))
+        if bot:
+            ai_stats.record_hit(bot, ai_stats.kind_of(request.endpoint))
+    return response
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -304,7 +329,9 @@ def home():
                     apartments.append(t_apt)
             except Exception as e:
                 _log_backoffice_error("home_test_apartment_error", e)
-    return render_template("public_home.html", apartments=apartments)
+    listed = _public_apartments(apartments)   # розмітка — без тестової квартири з /?test=1
+    return render_template("public_home.html", apartments=apartments, faq=seo.faq(lang),
+                           home_ld=seo.home_ld(listed, lang, GUESTS_MAX))
 
 
 @app.route("/apartment/<apt_id>")
@@ -329,7 +356,7 @@ def apartment_detail(apt_id):
         except Exception as e:
             _log_backoffice_error("apartment_list_for_group_error", e, logging.WARNING)
     return render_template("public_apartment.html", apt=apt, availability=availability,
-                           other_apts=other_apts)
+                           other_apts=other_apts, apt_ld=seo.apartment_ld(apt, lang, GUESTS_MAX))
 
 
 @app.route("/api/availability/<apt_id>")
@@ -853,19 +880,45 @@ def ig_media(name):
 
 @app.route("/sitemap.xml")
 def sitemap_xml():
-    root = Config.SITE_URL.rstrip("/")   # канонічний хост — див. robots_txt
-    urls = [f"{root}/"]
+    paths = ["/"]                        # канонічний хост — seo.lang_url, див. robots_txt
     try:
         for a in _public_apartments(get_client().list_apartments(lang=DEFAULT_LANG)):
-            urls.append(f"{root}/apartment/{a.get('id')}")
+            paths.append(f"/apartment/{a.get('id')}")
     except Exception as e:
         _log_backoffice_error("sitemap_apartments_failed", e, logging.WARNING)
-    items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+    # кожна мова — своя адреса (seo.lang_url) з однаковим набором hreflang, як у <head> сторінки
+    items = ""
+    for path in paths:
+        links = seo.page_links("home", path, DEFAULT_LANG)["alternates"]
+        alt = "".join(f'<xhtml:link rel="alternate" hreflang="{code}" href="{url}"/>'
+                      for code, url in links)
+        items += "".join(f"<url><loc>{seo.lang_url(path, code)}</loc>{alt}</url>"
+                         for code in SUPPORTED_LANGS)
     body = ('<?xml version="1.0" encoding="UTF-8"?>'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">'
             f"{items}</urlset>")
     from flask import Response
     return Response(body, mimetype="application/xml")
+
+
+@app.route("/llms.txt", endpoint="llms_txt", defaults={"full": False})
+@app.route("/llms-full.txt", endpoint="llms_full_txt", defaults={"full": True})
+def llms_txt(full):
+    """Короткий опис сайту для ШІ-помічників (https://llmstxt.org) двома мовами: рядки з
+    translations.py + каталог через get_client() — той самий кеш 60 с, що в головної.
+    Бек-офіс недоступний → статична частина без переліку квартир і короткий кеш, не 500."""
+    from flask import Response
+    catalog, ok = {}, True
+    for code in SUPPORTED_LANGS:
+        try:
+            catalog[code] = _public_apartments(get_client().list_apartments(lang=code))
+        except Exception as e:
+            _log_backoffice_error("llms_apartments_failed", e, logging.WARNING)
+            catalog[code], ok = [], False
+    resp = Response(seo.llms_txt(catalog, GUESTS_MAX, full=full), mimetype="text/plain")
+    resp.headers["Cache-Control"] = "public, max-age=900" if ok else "public, max-age=60"
+    return resp
 
 
 _FEED_FIELDS = ("id", "title", "description", "availability", "condition", "price", "link",

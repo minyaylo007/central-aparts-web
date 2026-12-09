@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{% block title %}Central Square Apartments — Дизайнерські апартаменти у Чернівцях{% endblock %}</title>
-  <meta name="description" content="{% block meta_desc %}Дизайнерські апартаменти в центрі Чернівців. Самостійний заїзд 24/7, онлайн оплата. Бронюйте напряму — без комісій.{% endblock %}">
-  <meta property="og:title" content="{% block og_title %}Central Square Apartments — Чернівці{% endblock %}">
-  <meta property="og:description" content="{% block og_desc %}Дизайнерські апартаменти в серці Чернівців. 1 хвилина від вул. Кобилянської. Самостійний заїзд 24/7.{% endblock %}">
+  <title>{% block title %}{{ t("site_title") }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_desc %}{{ t("site_meta_desc") }}{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}{{ t("site_og_title") }}{% endblock %}">
+  <meta property="og:description" content="{% block og_desc %}{{ t("site_og_desc") }}{% endblock %}">
   {# Превʼю посилання (Instagram, Telegram, Facebook, X): велика картка з фото. Розміри — лише там,
      де вони відомі (hero головної); у фото квартир з бек-офісу їх нема — клієнт дочитає сам. #}
   {% set og_image_url %}{% block og_image %}{{ config.SITE_URL }}/static/img/hero.webp{% endblock %}{% endset %}
@@ -20,11 +20,15 @@
   <meta property="og:image:height" content="683">
   {% endblock %}
   <meta property="og:image:alt" content="{% block og_image_alt %}{{ t('hero_img_alt') }}{% endblock %}">
-  <meta property="og:url" content="{{ config.SITE_URL }}{{ request.path }}">
+  <meta property="og:url" content="{{ page_links.canonical }}">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="{{ og_image_url | trim }}">
-  <link rel="canonical" href="{{ config.SITE_URL }}{{ request.path }}">
+  <link rel="canonical" href="{{ page_links.canonical }}">
+  {# мовні адреси для пошуковиків і ШІ-роботів: /шлях (ua) і /шлях?lang=en — seo.page_links #}
+  {% for code, href in page_links.alternates %}
+  <link rel="alternate" hreflang="{{ code }}" href="{{ href }}">
+  {% endfor %}
   {% block robots_meta %}{% endblock %}
   {# Сайт завжди світлий (09.12): браузер не має перефарбовувати сторінку під темну тему телефона #}
   <meta name="color-scheme" content="only light">

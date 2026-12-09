@@ -1,10 +1,10 @@
 {% extends "public_base.html" %}
 {% set critical_group = 'apartment' %}
 
-{% block title %}{{ apt.name }} — Central Square Apartments, Чернівці{% endblock %}
-{% block meta_desc %}{{ apt.name }} у Чернівцях. {{ apt.price }} грн/ніч. Центр міста, Головна 51. Самостійний заїзд 24/7.{% endblock %}
+{% block title %}{{ t("apt_meta_title") | replace("{name}", apt.name) }}{% endblock %}
+{% block meta_desc %}{{ t("apt_meta_desc") | replace("{name}", apt.name) | replace("{price}", apt.price | string) }}{% endblock %}
 {% block og_title %}{{ apt.name }} — Central Square Apartments{% endblock %}
-{% block og_desc %}{{ apt.name }} у центрі Чернівців. {{ apt.price }} грн/ніч. Самостійний заїзд.{% endblock %}
+{% block og_desc %}{{ t("apt_og_desc") | replace("{name}", apt.name) | replace("{price}", apt.price | string) }}{% endblock %}
 {# блок усередині if не умовний — Jinja підставляє його завжди; тож умова — всередині блоку #}
 {% block og_image %}{% if apt.photos %}{{ apt.photos[0] }}{% else %}{{ super() }}{% endif %}{% endblock %}
 {% block og_image_meta %}{% if not apt.photos %}{{ super() }}{% endif %}{% endblock %}
@@ -60,46 +60,8 @@
                                   content_name: {{ apt.name | tojson }}, value: {{ apt.price | int }}, currency: 'UAH' });
   }
 </script>
-{# Квартира — це місце (Apartment) у будинку LodgingBusiness з головної, а ціна «від» — Offer.
-   Наявність не заявляємо: вона залежить від дат, а «InStock завжди» — неправда. #}
-{% set apt_url = config.SITE_URL ~ "/apartment/" ~ apt.id %}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Apartment",
-      "@id": {{ (apt_url ~ "#place") | tojson }},
-      "name": {{ apt.name | tojson }},
-      "description": {{ (apt.description or t("apt_default_desc1")) | tojson }},
-      "url": {{ apt_url | tojson }},
-      "image": {{ (apt.photos or []) | tojson }},
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "вул. Головна, 51",
-        "addressLocality": "Чернівці",
-        "addressCountry": "UA"
-      },
-      "containedInPlace": { "@id": {{ (config.SITE_URL ~ "/#lodging") | tojson }} }
-    },
-    {
-      "@type": "Product",
-      "@id": {{ (apt_url ~ "#offer") | tojson }},
-      "name": {{ apt.name | tojson }},
-      "sku": {{ apt.id | string | tojson }},
-      "brand": { "@type": "Brand", "name": "Central Square Apartments" },
-      "description": {{ (apt.description or t("apt_default_desc1")) | tojson }},
-      "image": {{ (apt.photos or []) | tojson }},
-      "offers": {
-        "@type": "Offer",
-        "price": {{ apt.price | int }},
-        "priceCurrency": "UAH",
-        "url": {{ apt_url | tojson }}
-      }
-    }
-  ]
-}
-</script>
+{# Apartment/Accommodation + Product/Offer збирає seo.apartment_ld (місткість, зручності, фото) #}
+<script type="application/ld+json">{{ apt_ld | tojson }}</script>
 {% endblock %}
 
 {% block content %}
@@ -156,6 +118,8 @@
       <span><i class="bi bi-star-fill apt-detail-star" aria-hidden="true"></i> 9,6 · Booking.com</span>
       <span class="dot-sep"></span>
       <span><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ t("city_center") }}</span>
+      <span class="dot-sep"></span>
+      <span><i class="bi bi-people" aria-hidden="true"></i> {{ t("up_to_guests") | replace("{n}", guests_max | string) }}</span>
     </div>
     <p class="apt-detail-power"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</p>
   </header>
@@ -203,6 +167,7 @@
           <div class="apt-step-row"><span class="apt-step-dot">3</span> {{ t("apt_step3") }}</div>
         </div>
       </div>
+      <p class="apt-how-to-get">{{ t("rule_checkin") }} · {{ t("rule_checkout") }}</p>
     </div>
 
     <!-- Right: booking widget (телефон — перший після заголовка) -->

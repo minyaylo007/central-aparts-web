@@ -47,9 +47,9 @@ def test_apartment_without_photos_falls_back_to_hero(client, mock_client):
 
 def test_apartment_structured_data(client, mock_client):
     html = client.get("/apartment/apt-uuid-a").get_data(as_text=True)
-    graph = {n["@type"]: n for n in _ld(html)[0]["@graph"]}
-    assert graph["Apartment"]["containedInPlace"]["@id"] == f"{ROOT}/#lodging"
-    offer = graph["Product"]["offers"]
+    place, product = _ld(html)[0]["@graph"]
+    assert "Apartment" in place["@type"] and place["containedInPlace"]["@id"] == f"{ROOT}/#lodging"
+    offer = product["offers"]
     assert offer["price"] == 1490 and offer["priceCurrency"] == "UAH"
     assert "availability" not in offer        # наявність залежить від дат
 
@@ -67,7 +67,9 @@ def test_sitemap_and_robots_use_canonical_host(client, mock_client, base):
     assert "Disallow: /api/" in robots
     sitemap = client.get("/sitemap.xml", base_url=base).get_data(as_text=True)
     locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
-    assert locs == [f"{ROOT}/", f"{ROOT}/apartment/apt-uuid-a", f"{ROOT}/apartment/apt-uuid-b"]
+    # кожна сторінка — двома мовними адресами (tests/test_ai_visibility.py)
+    assert locs[::2] == [f"{ROOT}/", f"{ROOT}/apartment/apt-uuid-a", f"{ROOT}/apartment/apt-uuid-b"]
+    assert locs[1::2] == [u + "?lang=en" for u in locs[::2]]
 
 
 def test_confirmed_page_not_indexed(client, mock_client):

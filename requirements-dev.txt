@@ -5,3 +5,5 @@
 -r requirements.txt
 pytest==9.1.1
 ruff==0.16.7
+# Pillow — лише для scripts/ig_batch.py (кадрування фото) і його тестів; сайту не потрібен.
+pillow==12.3.0

@@ -67,6 +67,7 @@
       <li>{{ t("self_checkin_short") }}</li>
       <li class="hero-trust-opt">{{ t("location_badge1") }}</li>
       {% if min_price %}<li class="hero-trust-price">{{ t("from") }} {{ uah_num(min_price) }} {{ t("uah") }}/{{ t("night") }}</li>{% endif %}
+      <li class="hero-trust-power"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</li>
     </ul>
 
     <form class="hero-search" id="heroSearch" autocomplete="off" aria-label="{{ t('hero_search_aria') }}"
@@ -229,6 +230,8 @@
         </div>
       </div>
     </div>
+
+    <p class="power-note"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</p>
 
     <p class="military-discount">
       <span class="ua-flag" aria-hidden="true"></span>

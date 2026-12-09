@@ -20,6 +20,7 @@
     caption   підпис (post і reel); в історії має бути порожній
     cover     обкладинка reel, https://….jpg — необов'язково
     ai        true — позначка «створено ШІ»
+    tag       рубрика, необов'язково: на публікацію не впливає, за нею зводить scripts/ig_review.py
     status    wait → sending → done | error      (пише скрипт; руками — лише wait)
     permalink, media_id, done_at, error           (пише скрипт)
 

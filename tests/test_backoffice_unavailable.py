@@ -162,7 +162,7 @@ def test_us5_pages(client, real_client, monkeypatch):
     r = client.get("/")
     assert r.status_code == 200
     assert "Апартаменти A" not in r.get_data(as_text=True)
-    assert client.get("/apartment/apt-uuid-a").status_code == 500
+    assert client.get("/apartment/apt-uuid-a").status_code == 503   # з 09.12: не 500
     assert client.get("/booking-confirmed?ref=test1234").status_code == 200
     assert real_client.session.calls["booking/test1234"] == 1
 

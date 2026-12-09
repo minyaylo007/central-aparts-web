@@ -130,6 +130,8 @@ TRANSLATIONS = {
         "error_page_not_found_title": "Сторінку не знайдено",
         "error_server_title": "Помилка сервера",
         "error_try_again": "Спробуйте ще раз або поверніться на головну",
+        "error_unavailable_title": "Сайт тимчасово недоступний",
+        "error_unavailable_try_minute": "Оновлюємо дані — спробуйте за хвилину.",
         # --- v2 redesign additions ---
         "hero_eyebrow": "Чернівці · Україна",
         "search_cta": "Підібрати",
@@ -395,6 +397,8 @@ TRANSLATIONS = {
         "error_page_not_found_title": "Page not found",
         "error_server_title": "Server error",
         "error_try_again": "Please try again or return to the home page",
+        "error_unavailable_title": "Temporarily unavailable",
+        "error_unavailable_try_minute": "We are refreshing our data — please try again in a minute.",
         # --- v2 redesign additions ---
         "hero_eyebrow": "Chernivtsi · Ukraine",
         "search_cta": "Search",

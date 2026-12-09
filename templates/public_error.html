@@ -7,9 +7,9 @@
     <div class="error-card">
       <div class="error-code" aria-hidden="true">{{ code }}</div>
       <h1 class="error-title">
-        {% if code == 404 %}{{ t("error_page_not_found_title") }}{% else %}{{ t("error_server_title") }}{% endif %}
+        {% if code == 404 %}{{ t("error_page_not_found_title") }}{% elif code == 503 %}{{ t("error_unavailable_title") }}{% else %}{{ t("error_server_title") }}{% endif %}
       </h1>
-      <p class="error-msg">{{ t("error_try_again") }}</p>
+      <p class="error-msg">{% if code == 503 %}{{ t("error_unavailable_try_minute") }}{% else %}{{ t("error_try_again") }}{% endif %}</p>
       {# три шляхи назад замість одного (аудит 21.10, п.17) #}
       <div class="error-actions">
         <a href="/" class="btn-clay">{{ t("back_home") }}</a>

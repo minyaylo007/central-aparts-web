@@ -20,6 +20,12 @@ TOKEN = "sk_" + "live_" + "9fQ2xLmT7vPa1"
 IP = "203.0.113.77"
 
 
+@pytest.fixture(autouse=True)
+def _no_ig_journal(monkeypatch):
+    """Журнали юнітів Instagram у тестах не читаються; тести Instagram підставляють свої рядки."""
+    monkeypatch.setattr(lw, "read_ig_journal", lambda cursor, since=None: [])
+
+
 def _leaks(msg: str):
     """Що з чутливого потрапило в рядок. Порожньо — чисто."""
     found = [s for s in (PHONE, PHONE[1:], TOKEN, IP, "9fQ2xLmT7vPa1", "Ivan", "ivan", "Petrenko",
@@ -660,6 +666,143 @@ def test_no_notify_cmd_fails_loudly(monkeypatch, tmp_path, capsys):
     assert not st.exists()
     # --dry-run нічого не шле — йому команда не потрібна
     monkeypatch.setattr(mod, "read_journal", lambda cursor, since=None: [])
+    monkeypatch.setattr(mod, "read_ig_journal", lambda cursor, since=None: [])
     monkeypatch.setattr(mod, "read_unit", lambda: ("active", 0))
     monkeypatch.setattr(mod, "read_analytics", lambda db, last: ([], last or 0))
     assert mod.main(["--dry-run", "--state", str(st)]) == 0
+
+
+# ---------- Instagram: журнали юнітів черги й продовження токена ----------
+
+IG_Q = "site-unit-ig-queue"
+IG_R = "site-unit-ig-refresh"
+IG_TOKEN = "IGAAx" + "9fQ2xLmT7vPa1" * 4
+IG_TOKEN_LINE = ("ig_queue: токен Instagram недійсний (помилка Meta 190): новий видає лише власник "
+                 "акаунта в налаштуваннях застосунку Meta; до того публікацій не буде")
+IG_RECORD_ERR = ("ig_queue: reel 2027-01-15T19:00: POST /media: HTTP 400: "
+                 '{"error": {"message": "Unsupported format", "code": 100, '
+                 f'"fbtrace_id": "A1b2C3d4E5f6G7h8I9j0K"}}}} access_token={IG_TOKEN} '
+                 f"https://graph.example/v1/media?access_token={IG_TOKEN}&x=1")
+
+
+def _ig_journal(monkeypatch, items, ts=T0):
+    """items: [(юніт, рядок)] — журнал юнітів Instagram; журнал сайту порожній."""
+    entries = [(ts + i, m, f"i{ts}-{i}", u) for i, (u, m) in enumerate(items)]
+    monkeypatch.setattr(lw, "read_ig_journal", lambda cursor, since=None: entries)
+    monkeypatch.setattr(lw, "read_journal", lambda cursor, since=None: [])
+    monkeypatch.setattr(lw, "read_unit", lambda: ("active", 0))
+    monkeypatch.setattr(lw, "read_analytics", lambda db, last: ([], last or 0))
+
+
+def test_ig_dead_token_wakes_with_unit_name():
+    sig = lw.parse_ig_line(IG_Q + ".service", IG_TOKEN_LINE)
+    assert sig.startswith(f"IG {IG_Q}: токен Instagram недійсний (помилка Meta 190)")
+    assert len(sig) < 200
+
+
+def test_ig_record_error_wakes_without_secrets():
+    """Помилка запису: текст є, токена, query й id трасування нема."""
+    sig = lw.parse_ig_line(IG_Q, IG_RECORD_ERR)
+    assert sig.startswith(f"IG {IG_Q}: reel 2027-01-15T19:00: POST /media: HTTP 400")
+    assert IG_TOKEN not in sig and "9fQ2xLmT7vPa1" not in sig and "A1b2C3d4E5f6G7h8I9j0K" not in sig
+    clean = lw.ig_clean(f"x access_token={IG_TOKEN} https://h.example/p?access_token={IG_TOKEN} "
+                        f'"token": "{IG_TOKEN}" id 17841400000000000 {IG_TOKEN}')
+    assert "9fQ2xLmT7vPa1" not in clean and "17841400000000000" not in clean and "?" not in clean
+    assert "https://h.example/p" in clean
+
+
+@pytest.mark.parametrize("line", [
+    "ig_queue: нема чого публікувати",
+    "ig_queue: опубліковано reel 2027-01-15T19:00: https://www.instagram.com/reel/abc/",
+    "ig_queue: опубліковано story 2027-01-15T19:00: https://www.instagram.com/stories/x/1/ (примітка)",
+    '{"event": "ig_token_refreshed", "expires_in_days": 59}',
+    "media_id=1", "permalink=https://www.instagram.com/p/abc/",
+    "Starting site-unit-ig-queue.service - Instagram queue...",
+    "Finished site-unit-ig-queue.service - Instagram queue.",
+    "site-unit-ig-queue.service: Deactivated successfully.",
+])
+def test_ig_success_and_empty_queue_are_quiet(line):
+    assert lw.parse_ig_line(IG_Q, line) is None
+
+
+@pytest.mark.parametrize("line, want", [
+    ("site-unit-ig-queue.service: Failed with result 'exit-code'.", "systemd: exit-code"),
+    ("site-unit-ig-queue.service: Failed with result 'timeout'.", "systemd: timeout"),
+    ("Traceback (most recent call last):", "TRACEBACK"),
+    ("ig_publish: GET /refresh_access_token: HTTP 400: token expired", "GET /refresh_access_token"),
+    ("ig_queue: story 2027-01-15T19:00: прострочено більше ніж на 24 год — не опубліковано",
+     "прострочено"),
+])
+def test_ig_failures_wake(line, want):
+    assert want in lw.parse_ig_line(IG_Q, line)
+
+
+def test_ig_one_message_per_run_repeat_counted(monkeypatch, tmp_path):
+    """Помилка токена: рядок скрипта двічі + рядок systemd — одне повідомлення, повтор із лічильником;
+    та сама причина наступні прогони доби не будить, нова причина — одразу."""
+    sent = _Sent()
+    monkeypatch.setattr(lw.subprocess, "run", sent)
+    st = str(tmp_path / "st.json")
+    failed = f"{IG_Q}.service: Failed with result 'exit-code'."
+    _ig_journal(monkeypatch, [(IG_Q, IG_TOKEN_LINE), (IG_Q, failed), (IG_Q, IG_TOKEN_LINE), (IG_Q, failed),
+                              (IG_Q, "ig_queue: нема чого публікувати")])
+    lw.run(st, None, dry_run=False, now=T0 + 60)
+    assert len(sent.lines) == 1
+    msg = sent.lines[0]
+    assert f"IG {IG_Q}: токен Instagram недійсний" in msg and "×2" in msg
+    assert f"journalctl --user -u {lw.UNIT}" in msg and "\n" not in msg
+    assert json.loads(Path(st).read_text(encoding="utf-8"))["ig_cursor"] == f"i{T0}-4"
+    for k in range(1, 40):                        # що 30 хв ще 19,5 години — тихо
+        _ig_journal(monkeypatch, [(IG_Q, IG_TOKEN_LINE), (IG_Q, failed)], ts=T0 + k * 1800)
+        lw.run(st, None, dry_run=False, now=T0 + k * 1800 + 60)
+    assert len(sent.lines) == 1
+    _ig_journal(monkeypatch, [(IG_R, "ig_publish: GET /refresh_access_token: HTTP 400: x")],
+                ts=T0 + 40 * 1800)
+    lw.run(st, None, dry_run=False, now=T0 + 40 * 1800 + 60)
+    assert len(sent.lines) == 2 and f"IG {IG_R}: GET /refresh_access_token" in sent.lines[1]
+    _ig_journal(monkeypatch, [(IG_Q, IG_TOKEN_LINE)], ts=T0 + 49 * 1800)   # минула доба — нагадати
+    lw.run(st, None, dry_run=False, now=T0 + 49 * 1800 + 60)
+    assert len(sent.lines) == 3
+
+
+def test_ig_quiet_journal_sends_nothing(monkeypatch, tmp_path, capsys):
+    sent = _Sent()
+    monkeypatch.setattr(lw.subprocess, "run", sent)
+    _ig_journal(monkeypatch, [(IG_Q, "ig_queue: нема чого публікувати"),
+                              (IG_Q, "ig_queue: опубліковано post 2027-01-15T19:00: https://www.instagram.com/p/a/"),
+                              (IG_R, '{"event": "ig_token_refreshed", "expires_in_days": 59}')])
+    lw.run(str(tmp_path / "st.json"), None, dry_run=False, now=T0 + 60)
+    assert sent.lines == []
+    lw.run(str(tmp_path / "st.json"), None, dry_run=True, now=T0 + 60)
+    assert "тихо" in capsys.readouterr().out
+
+
+def test_ig_units_from_env_or_site_unit(monkeypatch):
+    monkeypatch.setenv("SITE_UNIT", "site-unit-x")
+    monkeypatch.delenv("SITE_IG_UNITS", raising=False)
+    assert _load_fresh().IG_UNITS == ("site-unit-x-ig-queue", "site-unit-x-ig-refresh")
+    monkeypatch.setenv("SITE_IG_UNITS", "a-queue.service, b-refresh")
+    assert _load_fresh().IG_UNITS == ("a-queue", "b-refresh")
+    monkeypatch.setenv("SITE_IG_UNITS", "-")
+    mod = _load_fresh()
+    assert mod.IG_UNITS == () and mod.read_ig_journal(None) == []
+
+
+def test_ig_journal_command_reads_both_units(monkeypatch):
+    """Один виклик journalctl на обидва юніти; юніт рядка — з поля журналу."""
+    calls = []
+
+    class R:
+        stdout = "\n".join(json.dumps(e) for e in (
+            {"MESSAGE": "ig_queue: нема чого публікувати", "_SYSTEMD_USER_UNIT": "q.service",
+             "__CURSOR": "c1", "__REALTIME_TIMESTAMP": "1792740000000000"},
+            {"MESSAGE": "q.service: Failed with result 'exit-code'.", "USER_UNIT": "q.service",
+             "__CURSOR": "c2", "__REALTIME_TIMESTAMP": "1792740001000000"}))
+
+    monkeypatch.setattr(lw, "IG_UNITS", ("q", "r"))
+    monkeypatch.setattr(lw.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or R())
+    entries = lw._journal(lw.IG_UNITS, "cur", with_unit=True)
+    cmd = calls[0]
+    assert cmd[:2] == ["journalctl", "--user"] and cmd.count("-u") == 2 and "--after-cursor" in cmd
+    assert [e[3] for e in entries] == ["q.service", "q.service"]
+    assert [bool(s) for s in (lw.parse_ig_line(u, m) for _, m, _, u in entries)] == [False, True]

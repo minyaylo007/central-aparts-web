@@ -140,14 +140,16 @@ export async function dayCell(input: Locator, cal: Locator, iso: string): Promis
   return cell;
 }
 
+// 10.12: одне поле дат, календар-діапазон. Перший клік по дню — заїзд (календар лишається відкритим),
+// другий — виїзд. pickCheckIn на повній парі починає вибір заново, як і в гостя.
 export async function pickCheckIn(page: Page, iso: string) {
-  const input = page.locator('#picker-checkin');
+  const input = page.locator('#picker-dates');
   await (await dayCell(input, await calendarFor(page, input), iso)).click();
   await expect(page.locator('#f-check-in')).toHaveValue(iso);
 }
 
 export async function pickCheckOut(page: Page, iso: string) {
-  const input = page.locator('#picker-checkout');
+  const input = page.locator('#picker-dates');
   await (await dayCell(input, await calendarFor(page, input), iso)).click();
   await expect(page.locator('#f-check-out')).toHaveValue(iso);
 }

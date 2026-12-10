@@ -73,7 +73,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
       await expect(page.locator('.hsearch-submit')).toHaveText(exactText(tr('book_now', lang)));
       await expect(langLink(lang === 'ua' ? 'en' : 'ua'), 'перемикач пропонує іншу мову').toHaveCount(1);
       // hero-пошук: локаль Flatpickr — з мови сторінки (html lang)
-      const months = await page.locator('#hs-checkin').evaluate((el) => (el as any)._flatpickr.l10n.months.longhand);
+      const months = await page.locator('#hs-dates').evaluate((el) => (el as any)._flatpickr.l10n.months.longhand);
       expect(months, 'Flatpickr hero-пошуку').toEqual(lang === 'ua' ? UK_MONTHS : EN_MONTHS);
     };
 
@@ -83,12 +83,12 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
       // пастка ua → uk: сесія й LANG — 'ua', а локаль Flatpickr — 'uk'
       expect(await page.evaluate(() => (window as any).LANG)).toBe(lang);
       await expect(page.locator('a.btn-back')).toHaveText(exactText(tr('all_apartments', lang)));
-      await expect(page.locator('label[for="picker-checkin"]')).toHaveText(exactText(tr('check_in', lang)));
+      await expect(page.locator('label[for="picker-dates"]')).toHaveText(exactText(tr('dates_label', lang)));
       await expect(page.locator('#widget-hint')).toHaveText(exactText(tr('select_dates_first', lang)));
       expect(await page.evaluate(() => !!(window as any).flatpickr?.l10ns?.uk), 'uk.js підключено лише для ua').toBe(lang === 'ua');
 
       // що бачить гість у календарі
-      const input = page.locator('#picker-checkin');
+      const input = page.locator('#picker-dates');
       const l10n = await input.evaluate((el) => {
         const fp = (el as any)._flatpickr;
         return { months: fp.l10n.months.longhand, firstDayOfWeek: fp.l10n.firstDayOfWeek };
@@ -156,7 +156,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     for (const lang of ['ua', 'en'] as const) {
       await page.goto(`/lang/${lang}`);
       await page.goto(`/apartment/${APT_A}`);
-      for (const sel of ['#picker-checkin', '#picker-checkout']) {
+      for (const sel of ['#picker-dates']) {
         // ширина тексту плейсхолдера тим самим шрифтом проти ширини вмісту поля
         const m = await page.locator(sel).evaluate((el: HTMLInputElement) => {
           const cs = getComputedStyle(el);
@@ -201,7 +201,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
       expect(b.height, `${lang}: бейдж вищий за два рядки`).toBeLessThan(lineH * 3);
       const search = (await page.locator('#heroSearch').boundingBox())!;
       expect(b.y + b.height, `${lang}: бейдж не перекриває пошук дат`).toBeLessThanOrEqual(search.y);
-      for (const sel of ['#hs-checkin', '#hs-checkout']) {
+      for (const sel of ['#hs-dates']) {
         const f = (await page.locator(sel).boundingBox())!;
         expect(f.y + f.height, `${lang} ${sel}: поле дат на першому екрані`).toBeLessThanOrEqual(vh);
       }
@@ -211,7 +211,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
       await expect(line).toHaveText(tr('backup_power', lang));
       const w = (await line.boundingBox())!;
       expect(w.y + w.height, `${lang}: рядок у віджеті — до полів дат`)
-        .toBeLessThanOrEqual((await page.locator('#picker-checkin').boundingBox())!.y);
+        .toBeLessThanOrEqual((await page.locator('#picker-dates').boundingBox())!.y);
     }
     expect(jsErrors).toEqual([]);
   });
@@ -238,7 +238,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
 
     // без дат кнопка веде у віджет і сама відкриває календар заїзду (після прокрутки)
     await page.locator('#stickyBtn').click();
-    const ci = page.locator('#picker-checkin');
+    const ci = page.locator('#picker-dates');
     await expect.poll(() => ci.evaluate((el) => !!(el as any)._flatpickr?.isOpen), 'календар заїзду не відкрився').toBe(true);
     await expect(ci).toBeInViewport();
     await expect(page.locator('.flatpickr-calendar.open')).toBeInViewport();
@@ -394,8 +394,8 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
       const [a, b] = [(await availability(request, APT_A))[0], (await availability(request, APT_B))[0]];
       const stay = { ci: a.from < b.from ? a.from : b.from, co: a.to > b.to ? a.to : b.to };
       ({ card, sw, id, photo } = await openCard());
-      for (const [sel, iso] of [['#hs-checkin', stay.ci], ['#hs-checkout', stay.co]] as const) {
-        const input = page.locator(sel);
+      const input = page.locator('#hs-dates');
+      for (const iso of [stay.ci, stay.co]) {
         await (await dayCell(input, await calendarFor(page, input), iso)).click();
       }
       await page.locator('#heroSearch .hsearch-submit').click();
@@ -521,35 +521,43 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
 
   // 23а–в: календар пошуку головної на телефоні (розбір 30.10 на стенді).
   // Тапи — пальцем (Pixel 5, hasTouch): Flatpickr закривається від touchstart поза календарем.
-  test('23а. головна, телефон: після заїзду — підсказка «оберіть виїзд» і підсвічене поле виїзду', async ({ page, jsErrors }) => {
-    onlyProject('mobile', 'на компʼютері календар виїзду відкривається сам');
+  test('23а. головна, телефон: після заїзду календар лишається відкритим і каже «оберіть виїзд»; закрили — підказка під формою', async ({ page, jsErrors }) => {
+    onlyProject('mobile', 'тапи пальцем по календарю телефона');
     await page.goto('/');
-    const ci = page.locator('#hs-checkin');
-    const co = page.locator('#hs-checkout');
+    const dates = page.locator('#hs-dates');
     const hint = page.locator('#hs-hint');
-    const coField = page.locator('.hsearch-field', { has: co });
+    const field = page.locator('.hsearch-field', { has: dates });
     await expect(hint).toBeHidden();
 
     const stay = { ci: addDays(today(), 3), co: addDays(today(), 5) };
-    await calendarFor(page, ci);
-    await (await heroDay(page, ci, stay.ci)).tap();
-    await expect(page.locator('.flatpickr-calendar.open'), 'на телефоні виїзд сам не відкривається').toHaveCount(0);
+    const cal = await calendarFor(page, dates);
+    await (await heroDay(page, dates, stay.ci)).tap();
+    await expect(page.locator('#hs-checkin')).toHaveValue(stay.ci);
+    await expect(cal, 'після заїзду календар не закривається').toHaveClass(/\bopen\b/);
+    await expect(cal.locator('.fp-hint')).toHaveText(exactText(tr('hero_pick_checkout')));
+    await expect(hint, 'поки календар відкритий, крок видно в ньому').toBeHidden();
+
+    // гість закрив календар із самим заїздом: заїзд на місці, під формою — що далі
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(0);
+    await expect(page.locator('#hs-checkin')).toHaveValue(stay.ci);
     await expect(hint).toBeVisible();
     await expect(hint).toHaveText(exactText(tr('hero_pick_checkout')));
-    await expect(coField).toHaveClass(/\bis-next\b/);
+    await expect(field).toHaveClass(/\bis-next\b/);
 
-    await calendarFor(page, co);
-    await (await heroDay(page, co, stay.co)).tap();
+    await calendarFor(page, dates);
+    await (await heroDay(page, dates, stay.co)).tap();
+    await expect(page.locator('#hs-checkout')).toHaveValue(stay.co);
+    await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(0);
     await expect(hint).toBeHidden();
-    await expect(coField).not.toHaveClass(/\bis-next\b/);
+    await expect(field).not.toHaveClass(/\bis-next\b/);
     expect(jsErrors).toEqual([]);
   });
 
   test('23б. головна, телефон: тап по закритому дню — пояснення в календарі, а не тиша', async ({ page, jsErrors }) => {
     onlyProject('mobile', 'розбір тапів по календарю телефона');
     await page.goto('/');
-    const ci = page.locator('#hs-checkin');
-    const co = page.locator('#hs-checkout');
+    const ci = page.locator('#hs-dates');
     const cal = await calendarFor(page, ci);
     const calHint = cal.locator('.fp-hint');
 
@@ -566,14 +574,14 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
 
     const ciDay = addDays(today(), 3);
     await (await heroDay(page, ci, ciDay)).tap();
-    const coCal = await calendarFor(page, co);
-    // типовий промах: у календарі виїзду тапнути сам день заїзду
-    await (await heroDay(page, co, ciDay)).tap();
-    const coHint = coCal.locator('.fp-hint');
-    await expect(coHint).toBeVisible();
-    await expect(coHint).toHaveText(exactText(tr('cal_day_before_checkin')));
-    await expect(coCal).toHaveClass(/\bopen\b/);
-    expect(await co.inputValue(), 'виїзд не обрано').toBe('');
+    await expect(page.locator('#hs-checkin')).toHaveValue(ciDay);
+    // типовий промах: другим тапом — сам день заїзду (стоянка в 0 ночей)
+    await (await heroDay(page, ci, ciDay)).tap();
+    await expect(calHint).toBeVisible();
+    await expect(calHint).toHaveText(exactText(tr('cal_day_before_checkin')));
+    await expect(cal).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#hs-checkout'), 'виїзд не обрано').toHaveValue('');
+    await expect(page.locator('#hs-checkin'), 'заїзд на місці').toHaveValue(ciDay);
     expect(jsErrors).toEqual([]);
   });
 
@@ -583,11 +591,11 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     await page.goto('/');
     // поле в середині екрана: календарю не вистачає місця ні над полем, ні під ним
     await page.evaluate(() => window.scrollTo(0, 120));
-    await page.locator('#hs-checkin').tap();
+    await page.locator('#hs-dates').tap();
     const cal = page.locator('.flatpickr-calendar.open');
     await expect(cal).toHaveCount(1);
     await expect(cal, 'низ календаря за краєм екрана').toBeInViewport({ ratio: 1 });
-    await expect(page.locator('#hs-checkin')).toBeInViewport();
+    await expect(page.locator('#hs-dates')).toBeInViewport();
     expect(jsErrors).toEqual([]);
   });
 
@@ -630,20 +638,20 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
 
   // 24а–в: календар квартири з зайнятими днями (розбір 30.10, задача 16).
   // Зайнятість — з /api/availability (у fake квартира A: +10…+13), не з чисел у тесті.
-  test('24а. квартира, телефон: після заїзду календар виїзду відкривається сам, сторінка не зсувається', async ({ page, jsErrors }) => {
-    onlyProject('mobile', 'аудит 26.11, п.2: на компʼютері так було й раніше');
+  test('24а. квартира, телефон: після заїзду календар лишається відкритим для виїзду, сторінка не зсувається', async ({ page, jsErrors }) => {
+    onlyProject('mobile', 'аудит 26.11, п.2: стрибок сторінки був на телефоні');
     await page.goto(`/apartment/${APT_A}`);
-    const ci = page.locator('#picker-checkin');
-    const co = page.locator('#picker-checkout');
+    const ci = page.locator('#picker-dates');
+    const co = ci; // 10.12: одне поле, один календар
     const hint = page.locator('#widget-next-hint');
-    const coField = page.locator('.widget-date-half', { has: co });
+    const coField = page.locator('.widget-dates-row', { has: co });
     const bar = page.locator('#stickyBookBar');
     await expect(hint).toBeHidden();
 
     const stay = freeStay(await availability(page.request, APT_A), 2, addDays(today(), 2))!;
     await calendarFor(page, ci);
     const scrollY = () => page.evaluate(() => window.scrollY);
-    // точка відліку — сам вибір заїзду. Лише читаємо: перший обробник onChange запамʼятовує scrollY до того, як сайт відкриє виїзд
+    // точка відліку — сам вибір заїзду. Лише читаємо: перший обробник onChange запамʼятовує scrollY до будь-якої реакції сайту
     await ci.evaluate((el) => {
       (el as any)._flatpickr.config.onChange.unshift(() => { (window as any).__ciPickY = window.scrollY; });
     });
@@ -654,15 +662,15 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     await (await heroDay(page, ci, stay.ci)).tap({ scroll: 'none' });
     const before = await page.evaluate(() => (window as any).__ciPickY as number);
     await expect(page.locator('#f-check-in')).toHaveValue(stay.ci);
-    await expect.poll(() => co.evaluate((el) => !!(el as any)._flatpickr?.isOpen), 'виїзд не відкрився сам').toBe(true);
+    await expect.poll(() => co.evaluate((el) => !!(el as any)._flatpickr?.isOpen), 'календар закрився після заїзду').toBe(true);
     await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(1);
-    await expect(page.locator('.flatpickr-calendar.open'), 'календар виїзду на екрані').toBeInViewport();
+    await expect(page.locator('.flatpickr-calendar.open'), 'календар на екрані').toBeInViewport();
     await page.waitForTimeout(300);
-    expect(Math.abs((await scrollY()) - before), 'сторінка зсунулась, коли відкрився виїзд').toBeLessThan(2);
-    await expect(bar, 'поки відкритий виїзд, липка панель не заважає').toHaveClass(/\bkbd\b/);
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveText(exactText(tr('hero_pick_checkout')));
-    await expect(coField).toHaveClass(/\bis-next\b/);
+    expect(Math.abs((await scrollY()) - before), 'сторінка зсунулась після вибору заїзду').toBeLessThan(2);
+    await expect(bar, 'поки відкритий календар, липка панель не заважає').toHaveClass(/\bkbd\b/);
+    // крок «тепер виїзд» — у самому календарі; підказка під полем — лише коли календар закрито
+    await expect(page.locator('.flatpickr-calendar.open .fp-hint')).toHaveText(exactText(tr('hero_pick_checkout')));
+    await expect(hint).toBeHidden();
 
     // третій тап — виїзд, без тапу по полю
     await (await heroDay(page, co, stay.co)).tap();
@@ -723,22 +731,15 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     const { from } = busy!;
     const ciDay = addDays(from, -2);
     await page.goto(`/apartment/${APT_A}`);
-    const ci = page.locator('#picker-checkin');
-    const co = page.locator('#picker-checkout');
+    const ci = page.locator('#picker-dates');
+    const co = ci; // 10.12: одне поле, один календар
     async function expectReason(cal: Locator, key: string) {
       await expect(cal.locator('.fp-hint'), key).toBeVisible();
       await expect(cal.locator('.fp-hint')).toHaveText(exactText(tr(key)));
       await expect(cal, 'календар лишається відкритим').toHaveClass(/\bopen\b/);
     }
 
-    // виїзд до заїзду: увесь календар сірий
-    let cal = await calendarFor(page, co);
-    await (await heroDay(page, co, addDays(today(), 5))).tap();
-    await expectReason(cal, 'cal_pick_checkin_first');
-    await page.keyboard.press('Escape'); // закрити (календар над полем перекриває все навколо)
-    await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(0);
-
-    cal = await calendarFor(page, ci);
+    const cal = await calendarFor(page, ci);
     const past = cal.locator('.flatpickr-day.flatpickr-disabled:not(.prevMonthDay):not(.nextMonthDay)').first();
     if (await past.count() && await past.evaluate((d) => (d as any).dateObj < new Date(new Date().setHours(0, 0, 0, 0)))) {
       await past.tap();
@@ -751,7 +752,8 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     expect(await page.locator('#f-check-in').inputValue(), 'зайнята ніч не обрана').toBe('');
 
     await (await heroDay(page, ci, ciDay)).tap();
-    cal = await calendarFor(page, co);
+    await expect(page.locator('#f-check-in')).toHaveValue(ciDay);
+    await expectReason(cal, 'hero_pick_checkout'); // після заїзду календар відкритий і каже, що далі
     await (await heroDay(page, co, ciDay)).tap();
     await expectReason(cal, 'cal_day_before_checkin');
     await (await heroDay(page, co, addDays(from, 1))).tap();
@@ -767,7 +769,7 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     onlyProject('mobile', 'висота екрана телефона');
     await page.setViewportSize({ width: 360, height: 560 });
     await page.goto(`/apartment/${APT_A}`);
-    const ci = page.locator('#picker-checkin');
+    const ci = page.locator('#picker-dates');
     // поле на 250 px від верху: ні над ним, ні під ним календарю (~316 px) місця немає
     const at = async () => (await ci.boundingBox())!.y;
     await expect(async () => {
@@ -782,6 +784,50 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     await expect(cal).toHaveCount(1);
     await expect(cal, 'низ календаря за краєм екрана').toBeInViewport({ ratio: 1 });
     await expect(ci).toBeInViewport();
+    expect(jsErrors).toEqual([]);
+  });
+
+  // 25, 10.12: дати одним полем. Іде в обох проєктах: mobile — 390 px пальцем, desktop — 1440 px мишею.
+  // Рахуємо дії гостя: один тап по полю дат і два по днях — більше нічого.
+  test('25. дати одним полем: тап по полю і два тапи по днях дають обидві дати (головна) і ціну від сервера (квартира)', { tag: '@critical' }, async ({ page, jsErrors }) => {
+    const mobile = test.info().project.name === 'mobile';
+    if (!mobile) await page.setViewportSize({ width: 1440, height: 900 });
+    const press = (l: Locator) => (mobile ? l.tap() : l.click());
+    const stay = freeStay(await availability(page.request, APT_A), 2, addDays(today(), 2));
+    test.skip(!stay, 'live: нема вільних 2 ночей у найближчі 50 днів');
+    const { ci, co } = stay!;
+    const open = page.locator('.flatpickr-calendar.open');
+
+    // головна
+    await page.goto('/');
+    const hero = page.locator('#hs-dates');
+    await expect(page.locator('#heroSearch input:not([type="hidden"])'), 'поле дат одне').toHaveCount(1);
+    await press(hero);                                   // тап 1: поле
+    await expect(open).toHaveCount(1);
+    await press(await heroDay(page, hero, ci));          // тап 2: заїзд
+    await expect(page.locator('#hs-checkin')).toHaveValue(ci);
+    await expect(open, 'після заїзду календар не закривається').toHaveCount(1);
+    await press(await heroDay(page, hero, co));          // тап 3: виїзд
+    await expect(page.locator('#hs-checkout')).toHaveValue(co);
+    await expect(open, 'після виїзду календар закрився сам').toHaveCount(0);
+    await expect(hero).toHaveValue(/^.+ — .+[^…]$/);
+
+    // квартира
+    await page.goto(`/apartment/${APT_A}`);
+    const field = page.locator('#picker-dates');
+    await expect(page.locator('#booking-form .widget-dates-row input:not([type="hidden"])'), 'поле дат одне').toHaveCount(1);
+    const pending = waitQuote(page, APT_A, stay!, 2);
+    await press(field);                                  // тап 1: поле
+    await expect(open).toHaveCount(1);
+    await press(await heroDay(page, field, ci));         // тап 2: заїзд
+    await expect(page.locator('#f-check-in')).toHaveValue(ci);
+    await expect(open, 'після заїзду календар не закривається').toHaveCount(1);
+    await press(await heroDay(page, field, co));         // тап 3: виїзд
+    await expect(page.locator('#f-check-out')).toHaveValue(co);
+    await expect(open).toHaveCount(0);
+    const r = await pending;
+    expect(r.status()).toBe(200);
+    await expectServerQuote(page, await r.json());
     expect(jsErrors).toEqual([]);
   });
 });

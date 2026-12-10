@@ -1037,11 +1037,10 @@ strong, b { font-weight: 600; color: var(--ink); }
 .widget-benefit i { font-size: 0.95rem; flex-shrink: 0; }
 
 .widget-field { margin-bottom: 0.85rem; }
-.widget-dates-row { display: grid; grid-template-columns: 1fr 1fr; border: 1.5px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--porcelain); }
-.widget-date-half { padding: 0.7rem 1rem; cursor: pointer; transition: background var(--t-fast) var(--ease-out); }
-.widget-date-half:first-child { border-right: 1.5px solid var(--line); }
-.widget-date-half:hover { background: var(--clay-wash); }
-.widget-date-half:focus-within { background: var(--clay-wash); box-shadow: inset 0 0 0 2px var(--clay); }
+.widget-dates-row { display: block; border: 1.5px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--porcelain); }
+.widget-dates-row { padding: 0.7rem 1rem; cursor: pointer; transition: background var(--t-fast) var(--ease-out); }
+.widget-dates-row:hover { background: var(--clay-wash); }
+.widget-dates-row:focus-within { background: var(--clay-wash); box-shadow: inset 0 0 0 2px var(--clay); }
 .widget-label { display: block; font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--clay); margin-bottom: 0.25rem; }
 .widget-input { border: none; background: transparent; padding: 0; font-family: var(--font-body); font-size: 1rem; font-weight: 600; width: 100%; color: var(--ink); cursor: pointer; }
 .widget-input::placeholder { color: var(--soft-stone); font-weight: 500; }
@@ -1560,12 +1559,12 @@ strong, b { font-weight: 600; color: var(--ink); }
   background: var(--surface); border: none; border-radius: var(--r-xl);
   box-shadow: var(--shadow-panel); padding: 0.5rem;
   backdrop-filter: none; -webkit-backdrop-filter: none;
-  grid-template-columns: 1fr 1fr 0.8fr auto; max-width: 860px;
+  grid-template-columns: 1.8fr 0.8fr auto; max-width: 860px;
 }
 .hsearch-field { border-radius: var(--r-lg); padding: 0.7rem 1rem; }
 .hsearch-label { color: var(--stone); letter-spacing: 0.1em; }
 .hsearch-submit { border-radius: var(--r-lg); min-height: 60px; padding: 0 1.8rem; font-size: 0.92rem; }
-/* 30.10: заїзд обрано, виїзд ні — поле виїзду підсвічене, під панеллю підказка */
+/* заїзд обрано, виїзд ні, календар закрито — поле дат підсвічене, під панеллю підказка */
 .hsearch-field.is-next { background: var(--clay-wash); box-shadow: inset 0 0 0 2px var(--clay); }
 .hsearch-field.is-next .hsearch-input::placeholder { color: var(--clay); }
 .hsearch-hint {
@@ -1581,8 +1580,8 @@ strong, b { font-weight: 600; color: var(--ink); }
 }
 .flatpickr-calendar .fp-hint[hidden] { display: none; }
 /* 30.10, задача 16: віджет квартири — заїзд обрано, виїзд ні */
-.widget-date-half.is-next { background: var(--clay-wash); box-shadow: inset 0 0 0 2px var(--clay); }
-.widget-date-half.is-next .widget-input::placeholder { color: var(--clay); }
+.widget-dates-row.is-next { background: var(--clay-wash); box-shadow: inset 0 0 0 2px var(--clay); }
+.widget-dates-row.is-next .widget-input::placeholder { color: var(--clay); }
 .widget-next-hint { margin: 0.55rem 0 0; color: var(--clay); font-size: 0.85rem; font-weight: 600; text-align: center; }
 .widget-next-hint[hidden] { display: none; }
 /* 30.10: лічильник гостей — «−» на 1 і «+» на стелі тьмяні; тап по «+» на стелі показує підказку */
@@ -1818,7 +1817,7 @@ strong, b { font-weight: 600; color: var(--ink); }
   .hero-trust-price { flex-basis: 100%; }
   .hero-trust-price::before { display: none; }
   /* 10.11: у віджеті квартири на 360 px плейсхолдер «Оберіть дату» обрізався до «Оберіть дат» */
-  .widget-date-half { padding: 0.7rem 0.7rem; }
+  .widget-dates-row { padding: 0.7rem 0.7rem; }
   .widget-input { font-size: 0.92rem; text-overflow: ellipsis; }
 }
 
@@ -1897,4 +1896,18 @@ strong, b { font-weight: 600; color: var(--ink); }
   .city-aside { position: static; order: -1; }
   .city-page { padding-top: calc(var(--nav-h) + 1.4rem); }
   .city-block { padding: 1.3rem 1.2rem; }
+}
+/* 10.12: одне поле дат (календар-діапазон). На вузькому екрані дати — на всю ширину, під ними гості й кнопка */
+.hsearch-dates-field .hsearch-input, #picker-dates { text-overflow: ellipsis; }
+@media (max-width: 860px) {
+  .hero-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hsearch-dates-field { grid-column: 1 / -1; }
+  .hsearch-guests-field { grid-column: 1 / 2; grid-row: 2; }
+  .hsearch-submit { grid-column: 2 / 3; grid-row: 2; }
+}
+/* вибрані дні діапазону — глина і під пальцем чи фокусом (стилі Flatpickr вантажаться пізніше й перебивали б синім) */
+.flatpickr-calendar .flatpickr-day.selected, .flatpickr-calendar .flatpickr-day.startRange, .flatpickr-calendar .flatpickr-day.endRange,
+.flatpickr-calendar .flatpickr-day.selected:hover, .flatpickr-calendar .flatpickr-day.startRange:hover, .flatpickr-calendar .flatpickr-day.endRange:hover,
+.flatpickr-calendar .flatpickr-day.selected:focus, .flatpickr-calendar .flatpickr-day.startRange:focus, .flatpickr-calendar .flatpickr-day.endRange:focus {
+  background: var(--clay); border-color: var(--clay); color: var(--surface);
 }

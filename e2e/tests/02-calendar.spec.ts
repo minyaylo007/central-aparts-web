@@ -82,7 +82,7 @@ test.describe('Група 2 · Календар і котирування', { ta
 
     // пастка: сесія зберігає 'ua', а ключ локалі Flatpickr — 'uk'
     expect(await page.evaluate(() => (window as any).LANG)).toBe('ua');
-    for (const sel of ['#picker-checkin', '#picker-checkout']) {
+    for (const sel of ['#picker-dates']) {
       const input = page.locator(sel);
       await expect(input, `${sel}: Flatpickr не ініціалізувався`).toHaveClass(/flatpickr-input/);
       const l10n = await input.evaluate((el) => {
@@ -93,7 +93,7 @@ test.describe('Група 2 · Календар і котирування', { ta
     }
 
     // що бачить гість: місяць і дні тижня українською, тиждень з понеділка
-    const cal = await calendarFor(page, page.locator('#picker-checkin'));
+    const cal = await calendarFor(page, page.locator('#picker-dates'));
     const month = await cal.locator('.flatpickr-month').first().evaluate((m) => {
       const sel = m.querySelector('select.flatpickr-monthDropdown-months') as HTMLSelectElement | null;
       return (sel ? sel.selectedOptions[0]?.textContent : m.querySelector('.cur-month')?.textContent)?.trim();
@@ -124,7 +124,7 @@ test.describe('Група 2 · Календар і котирування', { ta
     // сторінка й календар тримають ту саму зайнятість, що віддає /api/availability
     expect(await page.evaluate(() => (window as any).BLOCKED_DATES)).toEqual(ranges);
 
-    const inCI = page.locator('#picker-checkin');
+    const inCI = page.locator('#picker-dates');
     const fCI = page.locator('#f-check-in');
     let cal = await calendarFor(page, inCI);
     const before = addDays(range.from, -1);
@@ -145,7 +145,7 @@ test.describe('Група 2 · Календар і котирування', { ta
 
     // виїзд: не можна перестрибнути зайняту ніч; виїхати в день її початку — можна
     await pickCheckIn(page, before);
-    const inCO = page.locator('#picker-checkout');
+    const inCO = inCI; // той самий календар: після заїзду він лишився відкритим
     cal = await calendarFor(page, inCO);
     const across = addDays(range.from, 1);
     const acrossCell = await dayCell(inCO, cal, across);
@@ -285,7 +285,7 @@ test.describe('Група 2 · Календар і котирування', { ta
     const rates: Record<string, number> = (await r.json()).rates;
     expect(Object.keys(rates).length, '/api/rates порожній').toBeGreaterThan(0);
 
-    const input = page.locator('#picker-checkin');
+    const input = page.locator('#picker-dates');
     const cal = await calendarFor(page, input);
     await expect(cal, 'JS не позначив календар цінами').toHaveClass(/fp-has-prices/);
 
@@ -337,26 +337,28 @@ test.describe('Група 2 · Календар і котирування', { ta
     test.skip(IS_LIVE, 'live: потрібен перетин зайнятостей A і B — є лише в даних підміни');
     const row = (page: Page, id: string) => page.locator('.apt-row').filter({ has: page.locator(`a[data-apt="${id}"]`) });
     const badge = (page: Page, id: string) => row(page, id).locator('[data-apt-avail]');
-    async function pickHero(page: Page, sel: string, iso: string) {
-      const input = page.locator(sel);
-      await (await dayCell(input, await calendarFor(page, input), iso)).click();
-      // 22.10: у полі — «пт, 23 жовт.», як у віджеті квартири; ISO живе в календарі (і йде в URL)
-      await expect.poll(() => input.evaluate((el) => {
-        const d = (el as any)._flatpickr.selectedDates[0];
-        return d && [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-      })).toBe(iso);
-      const [y, m, d] = iso.split('-').map(Number);
-      const human = await page.evaluate(([y, m, d]) => new Date(y, m - 1, d)
-        .toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' }), [y, m, d]);
-      expect(human).toMatch(/^\p{L}+, \d{1,2} \p{L}+\.?$/u);
-      await expect(input).toHaveValue(human);
+    // 10.12: одне поле дат — два кліки по днях поспіль; ISO живе в прихованих полях (і йде в URL)
+    async function pickHero(page: Page, stay: Stay) {
+      const input = page.locator('#hs-dates');
+      const human: string[] = [];
+      for (const iso of [stay.ci, stay.co]) {
+        await (await dayCell(input, await calendarFor(page, input), iso)).click();
+        const [y, m, d] = iso.split('-').map(Number);
+        human.push(await page.evaluate(([y, m, d]) => new Date(y, m - 1, d)
+          .toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' }), [y, m, d]));
+      }
+      await expect(page.locator('#hs-checkin')).toHaveValue(stay.ci);
+      await expect(page.locator('#hs-checkout')).toHaveValue(stay.co);
+      // 22.10: у полі — «пт, 23 жовт.», як у віджеті квартири
+      for (const h of human) expect(h).toMatch(/^\p{L}+, \d{1,2} \p{L}+\.?$/u);
+      await expect(input).toHaveValue(`${human[0]} — ${human[1]}`);
     }
     async function search(page: Page, stay: Stay) {
       await page.goto('/');
-      // у формі — лише заїзд, виїзд, гості й одна кнопка; вибору квартири нема
+      // у формі — лише дати, гості й одна кнопка; вибору квартири нема
       await expect(page.locator('#heroSearch select')).toHaveCount(0);
-      await pickHero(page, '#hs-checkin', stay.ci);
-      await pickHero(page, '#hs-checkout', stay.co);
+      await expect(page.locator('#heroSearch input:not([type="hidden"])'), 'поле дат одне').toHaveCount(1);
+      await pickHero(page, stay);
       await page.locator('#heroSearch .hsearch-submit').click();
     }
     // 02.12: запити /api/quote, які починає сама головна (плашка картки), — за Referer

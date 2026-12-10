@@ -76,8 +76,7 @@
   // ---- Календарі Flatpickr: спільне для пошуку головної і віджета квартири ----
   // (розбори 30.10 на стенді: головна і квартира)
   function isPastDay(d) { return d < new Date(new Date().setHours(0, 0, 0, 0)); }
-  // заїзд обрано, виїзд ні → підказка й підсвічене поле виїзду кажуть, що далі
-  // (на телефоні календар виїзду сам не відкривається)
+  // заїзд обрано, виїзд ні, а календар закрито → підказка й підсвічене поле дат кажуть, що далі
   function nextStepHint(hintEl, fieldEl) {
     return function (waiting) {
       if (hintEl) hintEl.hidden = !waiting;
@@ -85,8 +84,9 @@
     };
   }
   // тап по закритому дню Flatpickr ковтає мовчки — пояснюємо рядком у самому календарі;
-  // reasonFor(date) дає текст причини. Ховаємо при відкритті, гортанні й виборі
-  function explainDisabledDays(fp, reasonFor) {
+  // reasonFor(date) дає текст причини. Ховаємо при відкритті, гортанні й виборі.
+  // stepText — крок «тепер виїзд»: стоїть у тому ж рядку, поки обрано лише заїзд
+  function explainDisabledDays(fp, reasonFor, stepText) {
     var el = document.createElement('div');
     el.className = 'fp-hint';
     el.setAttribute('role', 'status');
@@ -98,8 +98,41 @@
       el.textContent = reasonFor(day.dateObj) || '';
       el.hidden = !el.textContent;
     });
-    function hide() { el.hidden = true; }
+    function hide() {
+      var step = (stepText && fp.selectedDates.length === 1) ? stepText : '';
+      el.textContent = step;
+      el.hidden = !step;
+    }
     ['onOpen', 'onMonthChange', 'onChange'].forEach(function (k) { fp.config[k].push(hide); });
+    return function (text) { el.textContent = text || ''; el.hidden = !text; };
+  }
+  // ---- Один календар-діапазон на обидві дати (10.12): заїзд і виїзд — два тапи поспіль ----
+  // у полі — «пт, 12 груд. — нд, 14 груд.»; ISO живе в selectedDates і в прихованих полях
+  function rangeText(dates, ua) {
+    if (!dates.length) return '';
+    return humanDay(dates[0], ua) + ' — ' + (dates[1] ? humanDay(dates[1], ua) : '…');
+  }
+  function showRange(fp, ua) { if (fp && fp.input) fp.input.value = rangeText(fp.selectedDates, ua); }
+  // Два захисти діапазону Flatpickr:
+  // 1) другий тап по самому дню заїзду дав би стоянку в 0 ночей — не пускаємо його до Flatpickr
+  //    (capture раніше за його обробник) і пояснюємо рядком у календарі;
+  // 2) тап повз календар із самим заїздом Flatpickr мовчки стирає (clear без onChange) —
+  //    повертаємо заїзд, щоб календар і сторінка не розійшлися.
+  function guardRange(fp, ua, say, sameDayText) {
+    fp.calendarContainer.addEventListener('click', function (e) {
+      var day = e.target.closest && e.target.closest('.flatpickr-day');
+      if (!day || !day.dateObj || fp.selectedDates.length !== 1) return;
+      if (fmt(day.dateObj) !== fmt(fp.selectedDates[0])) return;
+      e.stopPropagation(); e.preventDefault();
+      if (say) say(sameDayText);
+    }, true);
+    fp.config.onClose.push(function () {
+      var keep = fp.selectedDates.length === 1 ? fp.selectedDates[0] : null;
+      if (!keep) return;
+      setTimeout(function () {
+        if (!fp.selectedDates.length) { fp.setDate([keep], false); showRange(fp, ua); }
+      }, 0);
+    });
   }
   // низький телефон (висота ~560): над полем місця нема, і календар під ним виходить за низ
   // екрана. Підкручуємо сторінку рівно на нестачу (не вище за верх календаря). Flatpickr
@@ -289,31 +322,30 @@
   function initHeroSearch() {
     var form = document.getElementById('heroSearch');
     if (!form) return;
-    var elCI = document.getElementById('hs-checkin');
+    var elDates = document.getElementById('hs-dates');
+    var elCI = document.getElementById('hs-checkin');   // приховані: ISO заїзду й виїзду
     var elCO = document.getElementById('hs-checkout');
     var elCount = document.getElementById('hs-count');
     var elMinus = document.getElementById('hs-minus');
     var elPlus = document.getElementById('hs-plus');
-    var guests = 2, pickCI = null, pickCO = null;
-    // "Забронювати" pressed before dates were picked: guide through both
-    // calendars and continue the search automatically once dates are complete
+    var guests = 2, pick = null;
+    // "Забронювати" pressed before dates were picked: open the calendar and
+    // continue the search automatically once both dates are picked
     var pendingSearch = false;
     var locale = (typeof flatpickr !== 'undefined' && PAGE_UA && flatpickr.l10ns && flatpickr.l10ns.uk) ? flatpickr.l10ns.uk : 'default';
-    // 22.10: у полях — «пт, 23 жовт.», як у формі квартири. Значення поля тепер лише для ока;
-    // дату (ISO) беремо з selectedDates календаря — у пошук, прогрів і URL іде тільки вона.
-    function iso(fp) { return fp && fp.selectedDates.length ? fmt(fp.selectedDates[0]) : ''; }
-    function showHuman(dates, str, fp) {
-      if (fp && fp.selectedDates.length) fp.input.value = humanDay(fp.selectedDates[0], PAGE_UA);
+    // 10.12: одне поле, календар-діапазон — заїзд і виїзд двома тапами поспіль. У полі дати лише
+    // для ока; ISO — у прихованих #hs-checkin / #hs-checkout, у пошук і URL іде тільки воно.
+    function syncDates() {
+      var d = pick ? pick.selectedDates : [];
+      elCI.value = d[0] ? fmt(d[0]) : '';
+      elCO.value = d[1] ? fmt(d[1]) : '';
     }
 
-    // 30.10 (розбір на стенді, головна): на телефоні після заїзду календар виїзду
-    // сам не відкривається — підказка під формою й підсвічене поле кажуть, що далі
-    var showNextStep = nextStepHint(document.getElementById('hs-hint'), elCO.closest('.hsearch-field'));
-    function updateNextHint() { showNextStep(!!iso(pickCI) && !iso(pickCO)); }
-    // закритий день у пошуку — минулий або (у виїзду) не пізніше заїзду
-    function heroReason(d) {
-      return form.getAttribute(isPastDay(d) ? 'data-hint-past' : 'data-hint-before-checkin');
-    }
+    // заїзд обрано, а календар закрито без виїзду — підказка під формою й підсвічене поле
+    var showNextStep = nextStepHint(document.getElementById('hs-hint'), elDates.closest('.hsearch-field'));
+    function updateNextHint() { showNextStep(!!elCI.value && !elCO.value && !(pick && pick.isOpen)); }
+    // закритий день у пошуку — лише минулий
+    function heroReason() { return form.getAttribute('data-hint-past'); }
 
     function submitSearch() {
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
@@ -321,37 +353,26 @@
     }
 
     if (typeof flatpickr !== 'undefined') {
-      pickCI = flatpickr(elCI, {
-        minDate: 'today', dateFormat: 'Y-m-d', disableMobile: true, locale: locale,
-        showMonths: window.innerWidth >= 768 ? 2 : 1, onValueUpdate: showHuman,
+      pick = flatpickr(elDates, {
+        mode: 'range', minDate: 'today', dateFormat: 'Y-m-d', disableMobile: true, locale: locale,
+        showMonths: window.innerWidth >= 768 ? 2 : 1,
+        onValueUpdate: function (d, str, fp) { showRange(fp, PAGE_UA); },
+        onOpen: function () { updateNextHint(); },
         onChange: function (d) {
-          if (d.length && pickCO) {
-            pickCO.set('minDate', new Date(d[0].getTime() + 86400000));
-            // desktop auto-chains to checkout; on phones only when the visitor
-            // explicitly started from the book button (intent is clear)
-            if (!iso(pickCO) && (window.innerWidth >= 768 || pendingSearch)) pickCO.open();
-          }
-          updateNextHint();
-        },
-        onClose: function () { if (!iso(pickCI)) pendingSearch = false; } // dismissed — cancel intent
-      });
-      pickCO = flatpickr(elCO, {
-        minDate: 'today', dateFormat: 'Y-m-d', disableMobile: true, locale: locale,
-        showMonths: window.innerWidth >= 768 ? 2 : 1, onValueUpdate: showHuman,
-        onChange: function (d) {
+          syncDates();
           updateNextHint();
           // both dates picked after a book-button press → continue the search, no second click
-          if (d.length && pendingSearch && iso(pickCI) && iso(pickCO)) {
-            pendingSearch = false;
-            submitSearch();
-          }
+          if (d.length === 2 && pendingSearch) { pendingSearch = false; submitSearch(); }
         },
-        onClose: function () { if (!iso(pickCO)) pendingSearch = false; }
+        onClose: function () {
+          if (!elCO.value) pendingSearch = false; // dismissed — cancel intent
+          setTimeout(updateNextHint, 0);
+        }
       });
-      explainDisabledDays(pickCI, heroReason);
-      explainDisabledDays(pickCO, heroReason);
-      fitOnPhone(pickCI);
-      fitOnPhone(pickCO);
+      guardRange(pick, PAGE_UA,
+        explainDisabledDays(pick, heroReason, form.getAttribute('data-hint-next')),
+        form.getAttribute('data-hint-before-checkin'));
+      fitOnPhone(pick);
     }
 
     // стеля гостей — з сервера (data-max, app.GUESTS_MAX); «+» на ній не мовчить, а пояснює (30.10)
@@ -512,19 +533,15 @@
     var searching = false;
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var ci = iso(pickCI), co = iso(pickCO);
-      // no dead clicks: a missing date opens its calendar and the search
+      var ci = elCI.value, co = elCO.value;
+      // no dead clicks: a missing date opens the calendar and the search
       // auto-continues once both dates are picked (pendingSearch)
       function scrollToList() {
         var t = document.getElementById('apartments');
         if (t) t.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
       }
-      if (!ci) {
-        if (pickCI) { pendingSearch = true; pickCI.open(); } else { scrollToList(); }
-        return;
-      }
-      if (!co) {
-        if (pickCO) { pendingSearch = true; pickCO.open(); } else { scrollToList(); }
+      if (!ci || !co) {
+        if (pick) { pendingSearch = true; pick.open(); } else { scrollToList(); }
         return;
       }
       if (searching) return;
@@ -580,12 +597,10 @@
     if (typeof APT_PRICE === 'undefined') return;
 
     var TOURIST_TAX_PER_GUEST_NIGHT = 48; // UAH — matches backoffice default
-    var pickerCI = null, pickerCO = null, checkin = null, checkout = null, guests = 2;
-    // аудит 26.11, п.2: календар виїзду відкривається сам і на телефоні (на 390 px сторінка не зсувається — смока 24а)
-    var autoOpenCheckout = true;
+    // 10.12: один календар-діапазон — заїзд і виїзд двома тапами поспіль, календар між ними не закривається
+    var picker = null, checkin = null, checkout = null, guests = 2;
 
-    var elCheckinInput = document.getElementById('picker-checkin');
-    var elCheckoutInput = document.getElementById('picker-checkout');
+    var elDatesInput = document.getElementById('picker-dates');
     var elCheckin = document.getElementById('f-check-in');
     var elCheckout = document.getElementById('f-check-out');
     var elGuestsInput = document.getElementById('f-guests');
@@ -629,8 +644,6 @@
     var elBtnBookTxt = document.getElementById('btn-book-txt');
     var lang_ua = (typeof LANG !== 'undefined' && LANG === 'ua');
     var stickySuppress = function (on) { if (elStickyBar) elStickyBar.classList.toggle('kbd', !!on); };
-    // заїзд закривається вже ПІСЛЯ того, як сам відкрився виїзд: панель повертається, лише коли закриті обидва
-    var stickyAfterClose = function () { stickySuppress((pickerCI && pickerCI.isOpen) || (pickerCO && pickerCO.isOpen)); };
 
     var blockedRanges = (typeof BLOCKED_DATES !== 'undefined' ? (BLOCKED_DATES || []) : []).map(function (b) {
       return { from: parseLocalDate(b.from), to: parseLocalDate(b.to) };
@@ -651,13 +664,7 @@
 
     // Редизайн 21.10 (аудит п.2): у видимому полі гість бачить «ср, 22 жовт.», а не 2026-10-22.
     // Лише відображення: серверу йде ISO з прихованих #f-check-in / #f-check-out (fmt), dateFormat не міняємо.
-    function humanDate(d) {
-      try { return d.toLocaleDateString(lang_ua ? 'uk-UA' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
-      catch (e) { return fmt(d); }
-    }
-    function showHuman(fp) {
-      if (fp && fp.input && fp.selectedDates.length) fp.input.value = humanDate(fp.selectedDates[0]);
-    }
+    function showHuman(fp) { showRange(fp, lang_ua); }
     function onValueHuman(dates, str, fp) { showHuman(fp); }
 
     // ---- Nightly price hints in the calendar (/api/rates) ----
@@ -683,49 +690,57 @@
         .then(function (data) {
           if (!data || typeof data.rates !== 'object' || data.rates === null) return;
           dayRates = data.rates;
-          [pickerCI, pickerCO].forEach(function (p) {
-            if (!p) return;
-            if (p.calendarContainer) p.calendarContainer.classList.add('fp-has-prices');
-            p.redraw();
-          });
+          if (picker) {
+            if (picker.calendarContainer) picker.calendarContainer.classList.add('fp-has-prices');
+            picker.redraw();
+          }
         })
         .catch(function () { /* no prices — calendar still fully works */ });
     }
 
-    if (elCheckinInput && typeof flatpickr !== 'undefined') {
-      pickerCI = flatpickr(elCheckinInput, {
-        minDate: 'today', dateFormat: 'Y-m-d', showMonths: window.innerWidth >= 768 ? 2 : 1,
-        locale: fpLocale, disableMobile: true, onDayCreate: onDayCreate, onValueUpdate: onValueHuman,
-        disable: [function (date) { return blockedRanges.some(function (b) { return date >= b.from && date < b.to; }); }],
-        onOpen: function () { stickySuppress(true); },
-        onClose: stickyAfterClose,
-        onChange: function (dates) {
-          if (!dates.length) { checkin = null; elCheckin.value = ''; hideBreakdown(); return; }
-          checkin = dates[0];
-          elCheckin.value = fmt(checkin);
-          if (pickerCO) pickerCO.set('minDate', addDays(checkin, 1));
-          // the stay is still valid (guest moved check-in by a day) → re-quote IN PLACE, nothing folds (A7)
-          if (checkout && checkout > checkin && !rangeBlocked(checkin, checkout)) { updatePrice(); return; }
-          checkout = null; elCheckout.value = '';
-          if (pickerCO) { pickerCO.clear(false); if (autoOpenCheckout) pickerCO.open(); }   // clear(false) = no second onChange
-          markStale();
-        }
-      });
+    // Зайнятість у діапазоні. Поки обрано лише заїзд, закриті ті дні, до яких від заїзду не дійти
+    // без зайнятої ночі; виїзд у день чужого заїзду — можна. Без заїзду (або з повною парою —
+    // наступний тап починає заново) закриті самі зайняті ночі.
+    function nightBlocked(date) { return blockedRanges.some(function (b) { return date >= b.from && date < b.to; }); }
+    function anchorDay() { return (picker && picker.selectedDates.length === 1) ? picker.selectedDates[0] : null; }
+    // settingDates: дати ставить код (чип ночей, prefill) — їх уже перевірено rangeBlocked, а Flatpickr
+    // інакше відсіяв би виїзд у день чужого заїзду як «зайняту ніч»
+    var settingDates = false;
+    function setDates(dates) {
+      settingDates = true;
+      try { picker.setDate(dates, false); } finally { settingDates = false; }
+      picker.redraw();
+      showHuman(picker);
+    }
+    function dayClosed(date) {
+      if (settingDates) return false;
+      var a = anchorDay();
+      // обраний виїзд лишається відкритим, навіть коли це день чужого заїзду
+      if (!a && picker && picker.selectedDates.length === 2 && fmt(date) === fmt(picker.selectedDates[1])) return false;
+      if (!a) return nightBlocked(date);
+      if (date > a) return rangeBlocked(a, date);
+      if (date < a) return rangeBlocked(date, a);
+      return false;
     }
 
-    if (elCheckoutInput && typeof flatpickr !== 'undefined') {
-      pickerCO = flatpickr(elCheckoutInput, {
-        minDate: 'today', dateFormat: 'Y-m-d', showMonths: window.innerWidth >= 768 ? 2 : 1,
+    if (elDatesInput && typeof flatpickr !== 'undefined') {
+      picker = flatpickr(elDatesInput, {
+        mode: 'range', minDate: 'today', dateFormat: 'Y-m-d', showMonths: window.innerWidth >= 768 ? 2 : 1,
         locale: fpLocale, disableMobile: true, onDayCreate: onDayCreate, onValueUpdate: onValueHuman,
-        disable: [function (date) {
-          if (!checkin || date <= checkin) return true;
-          return blockedRanges.some(function (b) { return checkin < b.to && date > b.from; });
-        }],
+        disable: [dayClosed],
         onOpen: function () { stickySuppress(true); },
-        onClose: stickyAfterClose,
+        onClose: function () { stickySuppress(false); },
         onChange: function (dates) {
-          if (!dates.length) { checkout = null; elCheckout.value = ''; hideBreakdown(); return; }
-          checkout = dates[0];
+          if (!dates.length) { checkin = null; checkout = null; elCheckin.value = ''; elCheckout.value = ''; hideBreakdown(); return; }
+          checkin = dates[0];
+          elCheckin.value = fmt(checkin);
+          if (dates.length < 2) {
+            // перший тап: виїзду ще нема; ціна попередньої стоянки тьмяніє на місці, нічого не складається (A7)
+            checkout = null; elCheckout.value = '';
+            markStale();
+            return;
+          }
+          checkout = dates[1];
           elCheckout.value = fmt(checkout);
           track('dates_set', { nights: daysDiff(checkin, checkout), lead: daysDiff(new Date(new Date().setHours(0, 0, 0, 0)), checkin) });
           updatePrice();
@@ -737,24 +752,23 @@
     // після заїзду видно крок «виїзд», на низькому телефоні календар не йде за край
     function hintText(name) { return elForm ? elForm.getAttribute('data-hint-' + name) : ''; }
     var showNextStep = null;
-    if (pickerCI && pickerCO) {
-      explainDisabledDays(pickerCI, function (d) { return hintText(isPastDay(d) ? 'past' : 'booked'); });
-      explainDisabledDays(pickerCO, function (d) {
-        if (!checkin) return hintText('checkin-first');
+    if (picker) {
+      guardRange(picker, lang_ua, explainDisabledDays(picker, function (d) {
         if (isPastDay(d)) return hintText('past');
-        return hintText(d <= checkin ? 'before-checkin' : 'through-booked');
-      });
-      showNextStep = nextStepHint(document.getElementById('widget-next-hint'), elCheckoutInput.closest('.widget-date-half'));
+        // без заїзду закрита лише сама зайнята ніч; із заїздом — усе, що за зайнятою ніччю від нього
+        return hintText(anchorDay() ? 'through-booked' : 'booked');
+      }, hintText('next')), hintText('before-checkin'));
+      showNextStep = nextStepHint(document.getElementById('widget-next-hint'), elDatesInput.closest('.widget-dates-row'));
       // після основного onChange: checkin / checkout уже оновлені
-      [pickerCI, pickerCO].forEach(function (p) {
-        p.config.onChange.push(updateNextStep);
-        fitOnPhone(p);
-      });
+      picker.config.onChange.push(updateNextStep);
+      picker.config.onOpen.push(updateNextStep);
+      picker.config.onClose.push(function () { setTimeout(updateNextStep, 0); });
+      fitOnPhone(picker);
     }
     // і там, де дати ставляться без onChange (чипи ночей, prefill з URL)
-    function updateNextStep() { if (showNextStep) showNextStep(!!checkin && !checkout); }
+    function updateNextStep() { if (showNextStep) showNextStep(!!checkin && !checkout && !(picker && picker.isOpen)); }
 
-    if (pickerCI || pickerCO) loadRates();
+    if (picker) loadRates();
 
     // ---- Guest counter (A2: capped at 4 like /quote and /book; debounced re-quote) ----
     // стеля — з сервера (data-max, app.GUESTS_MAX). «+» на ній не disabled, а aria-disabled:
@@ -791,10 +805,10 @@
       chip.addEventListener('click', function () {
         var n = parseInt(chip.getAttribute('data-nights'), 10) || 2;
         track('chip', { n: n });
-        if (!checkin) { if (pickerCI) pickerCI.open(); return; }
+        if (!checkin) { if (picker) picker.open(); return; }
         var co = addDays(checkin, n);
-        if (rangeBlocked(checkin, co)) { if (pickerCO) pickerCO.open(); return; }
-        if (pickerCO) { pickerCO.setDate(co, false); showHuman(pickerCO); }
+        if (rangeBlocked(checkin, co)) { if (picker) picker.open(); return; }
+        if (picker) setDates([checkin, co]);
         checkout = co; elCheckout.value = fmt(co);
         updateNextStep();
         updatePrice();
@@ -1303,7 +1317,7 @@
       }, { threshold: 0, rootMargin: '-76px 0px 0px 0px' });
       io.observe(elWidget);
       elWidget.addEventListener('focusin', function (e) { if (e.target && e.target.matches('input')) stickySuppress(true); });
-      elWidget.addEventListener('focusout', function () { setTimeout(function () { if (!elWidget.contains(document.activeElement)) stickySuppress(false); }, 80); });
+      elWidget.addEventListener('focusout', function () { setTimeout(function () { if (!elWidget.contains(document.activeElement) && !(picker && picker.isOpen)) stickySuppress(false); }, 80); });
     }
     function scrollToWidget() { if (elWidget) elWidget.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' }); }
     // run fn once the smooth scroll has actually ended (scrollend where supported; timer fallback — also covers 'no scroll needed')
@@ -1315,7 +1329,7 @@
       setTimeout(once, prefersReduced ? 80 : 900);
     }
     // every "book" CTA leads INTO the widget; open the check-in calendar only after the scroll settled (Flatpickr measures position on open)
-    function goToBooking() { scrollThen(function () { if (!checkin && pickerCI) pickerCI.open(); }); }
+    function goToBooking() { scrollThen(function () { if (!checkin && picker) picker.open(); }); }
     if (elStickyBtn) elStickyBtn.addEventListener('click', function () {
       track('sticky_cta', { priced: !!(checkin && checkout) });
       if (!(checkin && checkout)) { goToBooking(); return; }
@@ -1344,19 +1358,15 @@
         } catch (e) {}
       }
       if (g) { guests = clamp(parseInt(g, 10) || 1, 1, GUESTS_MAX); syncGuests(); }
-      if (ci && pickerCI) {
+      if (ci && picker) {
         var ciD = parseLocalDate(ci);
         if (ciD >= new Date(new Date().setHours(0, 0, 0, 0))) {
-          pickerCI.setDate(ciD, false); showHuman(pickerCI);
           checkin = ciD; elCheckin.value = ci;
-          if (pickerCO) pickerCO.set('minDate', addDays(ciD, 1));
           if (co) {
             var coD = parseLocalDate(co);
-            if (coD > ciD && !rangeBlocked(ciD, coD)) {
-              pickerCO.setDate(coD, false); showHuman(pickerCO);
-              checkout = coD; elCheckout.value = co;
-            }
+            if (coD > ciD && !rangeBlocked(ciD, coD)) { checkout = coD; elCheckout.value = co; }
           }
+          setDates(checkout ? [checkin, checkout] : [checkin]);
           updateNextStep();
           updatePrice();
         }
@@ -1369,7 +1379,7 @@
         setTimeout(function () {
           scrollThen(function () {
             if (WANT_COUPON && elCouponInput && checkin && checkout && window.innerWidth >= 768) elCouponInput.focus({ preventScroll: true });
-            else if (wantBook && !checkin && pickerCI) pickerCI.open();
+            else if (wantBook && !checkin && picker) picker.open();
           });
         }, 250);
       }

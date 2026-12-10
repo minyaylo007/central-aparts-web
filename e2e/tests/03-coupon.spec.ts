@@ -112,9 +112,13 @@ test.describe('Група 3 · Купон постійного гостя', { ta
     await pickCheckIn(page, stay.ci);
     await expect(page.locator('#f-check-out')).toHaveValue('');
     await expect(page.locator('#booking-form')).toHaveClass(/\bis-stale\b/);
-    // на десктопі календар виїзду відкрився сам — гість закриває його кліком повз (по заголовку)
+    // календар після заїзду лишився відкритим — гість закриває його кліком повз (по заголовку);
+    // заїзд при цьому не губиться (Flatpickr сам стер би половину діапазону)
     await page.locator('.apt-detail-name').click();
-    await expect.poll(() => page.locator('#picker-checkout').evaluate((el) => (el as any)._flatpickr.isOpen)).toBe(false);
+    await expect.poll(() => page.locator('#picker-dates').evaluate((el) => (el as any)._flatpickr.isOpen)).toBe(false);
+    await expect(page.locator('#f-check-in')).toHaveValue(stay.ci);
+    await expect(page.locator('#picker-dates')).toHaveValue(/ — …$/);
+    await expect(page.locator('#widget-next-hint')).toBeVisible();
 
     await typeCouponPhone(page, UNKNOWN_PHONE);
     const check = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/coupon/check');

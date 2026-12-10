@@ -54,14 +54,14 @@
     </ul>
 
     <form class="hero-search" id="heroSearch" autocomplete="off" aria-label="{{ t('hero_search_aria') }}"
-          data-hint-past="{{ t('cal_day_past') }}" data-hint-before-checkin="{{ t('cal_day_before_checkin') }}">
-      <label class="hsearch-field">
-        <span class="hsearch-label">{{ t("check_in") }}</span>
-        <input type="text" class="hsearch-input" id="hs-checkin" placeholder="{{ t('date_placeholder') }}" readonly>
-      </label>
-      <label class="hsearch-field">
-        <span class="hsearch-label">{{ t("check_out") }}</span>
-        <input type="text" class="hsearch-input" id="hs-checkout" placeholder="{{ t('date_placeholder') }}" readonly>
+          data-hint-past="{{ t('cal_day_past') }}" data-hint-before-checkin="{{ t('cal_day_before_checkin') }}"
+          data-hint-next="{{ t('hero_pick_checkout') }}">
+      {# 10.12: одне поле дат, календар-діапазон — заїзд і виїзд двома тапами поспіль; ISO — у прихованих полях #}
+      <input type="hidden" id="hs-checkin">
+      <input type="hidden" id="hs-checkout">
+      <label class="hsearch-field hsearch-dates-field">
+        <span class="hsearch-label">{{ t("dates_label") }}</span>
+        <input type="text" class="hsearch-input" id="hs-dates" placeholder="{{ t('dates_placeholder') }}" readonly>
       </label>
       <div class="hsearch-field hsearch-guests-field">
         <span class="hsearch-label">{{ t("guests") }}</span>
@@ -74,7 +74,7 @@
       {# 26.11: спершу дати — квартиру не вибирають у пошуку; вільна одна — ведемо на неї, обидві — список #}
       <button type="submit" class="hsearch-submit"><i class="bi bi-search" aria-hidden="true"></i> {{ t("book_now") }}</button>
     </form>
-    {# 30.10: на телефоні календар виїзду після заїзду сам не відкривається — кажемо, що далі #}
+    {# календар закрили з самим заїздом — кажемо, що далі #}
     <p class="hsearch-hint" id="hs-hint" role="status" hidden>{{ t("hero_pick_checkout") }}</p>
     {# 30.10: «+» на максимумі гостей — пояснення, а не тиша (розбір 30.10, (14)) #}
     <p class="hsearch-hint" id="hs-guests-hint" role="status" hidden>{{ t("guests_max_hint") | replace("{n}", guests_max | string) }}</p>

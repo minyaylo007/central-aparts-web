@@ -26,13 +26,12 @@ try {
     }
     await page.goto(base + '/', { waitUntil: 'networkidle' });
     const values = await page.evaluate(() => {
-      const ci = document.getElementById('hs-checkin')._flatpickr;
-      const co = document.getElementById('hs-checkout')._flatpickr;
+      const fp = document.getElementById('hs-dates')._flatpickr;
       const d = new Date(); d.setDate(d.getDate() + 30);
       const e = new Date(d); e.setDate(e.getDate() + 2);
-      ci.setDate(d, true); ci.close(); co.setDate(e, true); co.close();
+      fp.setDate([d, e], true); fp.close();
       const sel = document.getElementById('hs-apt');
-      return { ci: ci.input.value, co: co.input.value, apt: sel.options[sel.selectedIndex].text,
+      return { dates: fp.input.value, apt: sel.options[sel.selectedIndex].text,
         aptFits: sel.scrollWidth <= sel.clientWidth };
     });
     await page.waitForTimeout(300);

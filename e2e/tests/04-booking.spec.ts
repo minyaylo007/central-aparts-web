@@ -353,11 +353,11 @@ test.describe('Група 4 · Бронювання до Монобанку', { 
     await page.goto(`/apartment/${aptId}`, { waitUntil: 'commit' });
     await expect.poll(() => held, 'flatpickr.min.css мав бути запитаний').toBe(true);
     await page.waitForTimeout(1_000); // «нетерплячий гість»: сторінка вже секунду без таблиці
-    expect(await page.evaluate(() => !!(document.querySelector('#picker-checkin') as any)?._flatpickr),
+    expect(await page.evaluate(() => !!(document.querySelector('#picker-dates') as any)?._flatpickr),
       'flatpickr ініціалізувався раніше за свою таблицю стилів').toBe(false);
     release();
     await page.waitForLoadState('load');
-    const input = page.locator('#picker-checkin');
+    const input = page.locator('#picker-dates');
     await input.click();
     await expect.poll(() => input.evaluate((el) => !!(el as any)._flatpickr?.isOpen)).toBe(true);
     const cal = await page.locator('.flatpickr-calendar.open').evaluate((el) =>

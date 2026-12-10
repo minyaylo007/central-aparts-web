@@ -188,22 +188,17 @@
 
         <form class="booking-form" method="POST" action="/book/{{ apt.id }}" id="booking-form"
               data-hint-past="{{ t('cal_day_past') }}" data-hint-booked="{{ t('cal_day_booked') }}"
-              data-hint-checkin-first="{{ t('cal_pick_checkin_first') }}" data-hint-before-checkin="{{ t('cal_day_before_checkin') }}"
+              data-hint-next="{{ t('hero_pick_checkout') }}" data-hint-before-checkin="{{ t('cal_day_before_checkin') }}"
               data-hint-through-booked="{{ t('cal_checkout_through_booked') }}">
 
           <!-- Dates -->
           <div class="widget-field">
+            {# 10.12: одне поле дат, календар-діапазон — заїзд і виїзд двома тапами поспіль #}
             <div class="widget-dates-row">
-              <div class="widget-date-half">
-                <label class="widget-label" for="picker-checkin">{{ t("check_in") }}</label>
-                <input type="text" id="picker-checkin" class="widget-input" placeholder="{{ t('date_placeholder') }}" readonly aria-label="{{ t('check_in') }}">
-                <input type="hidden" name="check_in" id="f-check-in">
-              </div>
-              <div class="widget-date-half">
-                <label class="widget-label" for="picker-checkout">{{ t("check_out") }}</label>
-                <input type="text" id="picker-checkout" class="widget-input" placeholder="{{ t('date_placeholder') }}" readonly aria-label="{{ t('check_out') }}">
-                <input type="hidden" name="check_out" id="f-check-out">
-              </div>
+              <label class="widget-label" for="picker-dates">{{ t("dates_label") }}</label>
+              <input type="text" id="picker-dates" class="widget-input" placeholder="{{ t('dates_placeholder') }}" readonly aria-label="{{ t('dates_label') }}">
+              <input type="hidden" name="check_in" id="f-check-in">
+              <input type="hidden" name="check_out" id="f-check-out">
             </div>
             <p class="widget-next-hint" id="widget-next-hint" role="status" hidden>{{ t("hero_pick_checkout") }}</p>
             <div class="qp-chips" id="qp-chips" aria-label="{{ t('quick_nights') }}">

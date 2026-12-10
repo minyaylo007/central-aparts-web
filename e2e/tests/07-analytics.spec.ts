@@ -165,8 +165,7 @@ test.describe('Група 7 · Статистика', () => {
       window.addEventListener('beforeunload', () => { setTimeout(new Function(`(${fn})()`) as () => void, 0); });
     }, reject.toString());
     await page.evaluate(([ci, co]) => {
-      const set = (id: string, d: string) => (document.getElementById(id) as any)._flatpickr.setDate(d, true);
-      set('hs-checkin', ci); set('hs-checkout', co);
+      (document.getElementById('hs-dates') as any)._flatpickr.setDate([ci, co], true);
       (document.getElementById('heroSearch') as HTMLFormElement).requestSubmit();
     }, [stay.ci, stay.co]);
     await nav;                          // location.href спрацював, стара сторінка ще жива
@@ -190,13 +189,13 @@ test.describe('Група 7 · Статистика', () => {
         try { events.push(...(JSON.parse(r.postData() ?? '{}').e ?? [])); } catch { /* шматок запису rrweb */ }
       });
       await page.goto('/');
-      await page.locator('#hs-checkin').tap();
+      await page.locator('#hs-dates').tap();
       await expect(page.locator('.flatpickr-calendar.open')).toHaveCount(1);
       await expect.poll(() => events.filter((e) => e.k === 'c').length, { timeout: 8000 }).toBeGreaterThan(0);
       await page.waitForTimeout(1500);   // сторож мертвого кліку — 1 с
       await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
       await expect.poll(() => events.filter((e) => e.k === 'sc').length, { timeout: 4000 }).toBeGreaterThan(0);
-      expect(events.filter((e) => e.k === 'c').map((e) => e.s)).toEqual(['input#hs-checkin']);
+      expect(events.filter((e) => e.k === 'c').map((e) => e.s)).toEqual(['input#hs-dates']);
       expect(events.filter((e) => e.k === 'dd' || e.k === 'dx'), 'тап по полю, що відкрило календар, — не мертвий').toEqual([]);
       expect(jsErrors).toEqual([]);
     });

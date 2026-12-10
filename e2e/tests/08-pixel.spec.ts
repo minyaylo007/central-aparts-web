@@ -47,8 +47,8 @@ test.describe('Група 8 · Meta Pixel', () => {
     test.skip(!s, 'нема вільної ночі у фейку');
     await recordPixel(page);
     await page.goto('/');
-    for (const [sel, iso] of [['#hs-checkin', s!.ci], ['#hs-checkout', s!.co]]) {
-      const input = page.locator(sel);
+    const input = page.locator('#hs-dates');
+    for (const iso of [s!.ci, s!.co]) {
       await (await dayCell(input, await calendarFor(page, input), iso)).click();
     }
     await page.locator('#heroSearch .hsearch-submit').click();

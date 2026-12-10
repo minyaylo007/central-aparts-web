@@ -46,16 +46,25 @@ def page_links(endpoint: str | None, path: str, lang: str) -> dict:
 def faq(lang: str) -> list:
     """Питання-відповіді головної: той самий список бачить гість і отримує FAQPage."""
     t = get_t(lang)
-    return [(t(f"faq_q{i}"), t(f"faq_a{i}")) for i in range(1, FAQ_COUNT + 1)]
+    return [(t(f"faq_q{i}"), t(f"faq_a{i}")) for i in range(1, FAQ_COUNT + 1)] + [power_faq(lang)]
 
 
-def amenities(apartments: list, lang: str) -> list:
+def power_faq(lang: str) -> tuple:
+    """Питання про світло під час відключень — одне й те саме на головній і на сторінці міста.
+    Відповідь складена з єдиної фрази і пояснення: окремого тексту, який міг би розійтися, нема."""
+    t = get_t(lang)
+    return t("backup_power_faq_q"), f"{t('backup_power')}. {t('backup_power_note')}"
+
+
+def amenities(apartments: list, lang: str, power: str = "backup_power") -> list:
     """Зручності будинку: зручності квартир з каталогу (без повторів, у порядку каталогу),
-    далі самостійний заїзд і резервне живлення — тими самими рядками, що на сторінці."""
+    далі самостійний заїзд і резервне живлення — тими самими рядками, що на сторінці.
+    power — ключ рядка про резерв: повна фраза для тексту (/llms.txt), коротка — для назви
+    в розмітці (amenityFeature.name)."""
     t = get_t(lang)
     out = []
     for name in [a for apt in apartments for a in (apt.get("amenities") or [])] + \
-                [t("checkin_24_7"), t("backup_power")]:
+                [t("checkin_24_7"), t(power)]:
         if name and name not in out:
             out.append(str(name))
     return out
@@ -106,7 +115,7 @@ def home_ld(apartments: list, lang: str, guests_max: int) -> list:
         "checkinTime": CHECKIN_TIME,
         "checkoutTime": CHECKOUT_TIME,
         "petsAllowed": t("rule_pets"),
-        "amenityFeature": _features(amenities(apartments, lang)),
+        "amenityFeature": _features(amenities(apartments, lang, "backup_power_short")),
     }
     if apartments:
         lodging["numberOfRooms"] = len(apartments)
@@ -135,7 +144,8 @@ def _faq_ld(node_id: str, pairs: list, lang: str) -> dict:
 
 def city_faq(lang: str) -> list:
     t = get_t(lang)
-    return [(t(f"city_faq_q{i}"), t(f"city_faq_a{i}")) for i in range(1, CITY_FAQ_COUNT + 1)]
+    return [(t(f"city_faq_q{i}"), t(f"city_faq_a{i}")) for i in range(1, CITY_FAQ_COUNT + 1)] + \
+        [power_faq(lang)]
 
 
 def city_sights(lang: str, numbers: tuple) -> list:
@@ -184,7 +194,7 @@ def apartment_ld(apt: dict, lang: str, guests_max: int) -> dict:
         "address": _address(lang),
         "geo": GEO,
         "occupancy": _occupancy(guests_max),
-        "amenityFeature": _features(amenities([apt], lang)),
+        "amenityFeature": _features(amenities([apt], lang, "backup_power_short")),
         "containedInPlace": {"@id": f"{root}/#lodging"},
     }
     product = {
@@ -272,7 +282,7 @@ def llms_txt(catalog: dict, guests_max: int, full: bool = False) -> str:
                 out += [f"{t('llms_amenities')}: {'; '.join(own)}.", ""]
             out += [f"{t('llms_capacity_one').replace('{g}', str(guests_max))}", ""]
         out += [f"## {t('faq_title')}", ""]
-        for q, a in faq(lang) + city_faq(lang):
+        for q, a in dict(faq(lang) + city_faq(lang)).items():   # питання про світло — в обох списках, тут раз
             out += [f"**{q}**", "", a, ""]
         out += [f"## {t('city_route_title')}", "", t("city_train_text"), "", t("city_road_text"), "",
                 f"## {t('city_near_title')}", ""]

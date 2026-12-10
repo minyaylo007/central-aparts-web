@@ -1,4 +1,4 @@
-/* critical/apartment: перший екран (apartment, apartment-dates, apartment-flash) з bootstrap-lite.css + flatpickr + styles.css (sources 98e67d07ee623acd). Згенеровано scripts/build_css.sh — руками не правити. */
+/* critical/apartment: перший екран (apartment, apartment-dates, apartment-flash) з bootstrap-lite.css + flatpickr + styles.css (sources 47735e70168d7386). Згенеровано scripts/build_css.sh — руками не правити. */
 :root,[data-bs-theme=light]{--bs-success-text-emphasis:#0a3622;--bs-danger-text-emphasis:#58151c;--bs-success-bg-subtle:#d1e7dd;--bs-danger-bg-subtle:#f8d7da;--bs-success-border-subtle:#a3cfbb;--bs-danger-border-subtle:#f1aeb5;--bs-font-sans-serif:system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";--bs-font-monospace:SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;--bs-body-font-family:var(--bs-font-sans-serif);--bs-body-font-size:1rem;--bs-body-font-weight:400;--bs-body-line-height:1.5;--bs-body-color:#212529;--bs-body-bg:#fff;--bs-emphasis-color-rgb:0, 0, 0;--bs-secondary-color:rgba(33, 37, 41, 0.75);--bs-heading-color:inherit;--bs-link-color-rgb:13, 110, 253;--bs-link-hover-color-rgb:10, 88, 202;--bs-code-color:#d63384;--bs-highlight-color:#212529;--bs-highlight-bg:#fff3cd;--bs-border-width:1px;--bs-border-radius:0.375rem;--bs-border-radius-sm:0.25rem}
 *,*::before,*::after{box-sizing: border-box;}
 @media (prefers-reduced-motion: no-preference){:root{scroll-behavior:smooth}}
@@ -226,7 +226,6 @@ strong, b{font-weight: 600;color: var(--ink);}
 .widget-hint{font-size: .78rem;color: var(--stone);text-align: center;margin: 0;}
 .booking-form.staged .widget-hint{display: grid;grid-template-rows: 1fr;opacity: 1;padding-top: .7rem;transition: grid-template-rows var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out), padding-top var(--t-base) var(--ease-out);}
 .booking-form.staged .widget-hint > span{display: block;overflow: hidden;min-height: 0;}
-.payment-trust{display: flex;align-items: center;justify-content: center;gap: 0.45rem;margin-top: 1.1rem;padding-top: 1.1rem;border-top: 1px solid var(--line);font-size: 0.74rem;color: var(--stone);flex-wrap: wrap;}
 .sticky-book-bar{position: fixed;bottom: 0;left: 0;right: 0;z-index: 1100;background: rgba(251,248,242,0.97);backdrop-filter: blur(14px);border-top: 1px solid var(--line);padding: 0.8rem 1.1rem;padding-bottom: max(0.8rem, env(safe-area-inset-bottom));box-shadow: 0 -8px 30px rgba(43,39,35,0.1);align-items: center;justify-content: space-between;gap: 1rem;transform: translateY(110%);transition: transform var(--t-base) var(--ease-out);display: none;}
 .sticky-book-bar.visible{transform: translateY(0);}
 .sticky-book-price .price-value{font-variant-numeric: tabular-nums lining-nums;min-width: 4.5ch;}
@@ -314,5 +313,7 @@ strong, b{font-weight: 600;color: var(--ink);}
 .widget-extras .widget-field{margin-bottom: 0;}
 @media (hover: none) and (pointer: coarse){.apt-gallery .swiper-button-next, .apt-gallery .swiper-button-prev{display: none;}}
 :root{color-scheme: only light;}
-.apt-detail-power{display: inline-flex;align-items: center;gap: 0.4rem;margin: 0.7rem 0 0;padding: 0.35rem 0.8rem;border-radius: var(--r-pill);background: var(--sage-wash);color: var(--sage-deep);font-size: 0.82rem;font-weight: 600;}
-@media (max-width: 400px){.apt-detail-power{font-size: 0.76rem;padding: 0.35rem 0.65rem;letter-spacing: -0.01em;}}
+.icon-bolt{width: 1em;height: 1em;flex-shrink: 0;color: var(--clay);}
+.widget-power{display: flex;align-items: center;gap: 0.45rem;margin: -0.4rem 0 1.1rem;padding: 0.55rem 0.9rem;border-radius: var(--r-sm);background: var(--sage-wash);color: var(--espresso);font-size: 0.8rem;font-weight: 700;line-height: 1.3;}
+.widget-power + .widget-benefit{margin-top: -0.6rem;}
+.power-badge span, .widget-power span{text-wrap: balance;}

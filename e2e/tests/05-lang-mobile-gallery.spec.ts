@@ -182,6 +182,40 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     expect(jsErrors).toEqual([]);
   });
 
+  test('21ж. мобільний 390×844: бейдж резервного живлення на першому екрані, поле дат під ним і теж на екрані', async ({ page, jsErrors }) => {
+    onlyProject('mobile', 'перший екран телефона');
+    const vh = page.viewportSize()!.height;
+    for (const lang of ['ua', 'en'] as const) {
+      await page.goto(`/lang/${lang}`);
+      await page.goto('/');
+      await page.waitForLoadState('load');
+      const badge = page.locator('#power-badge');
+      await expect(badge).toHaveText(tr('backup_power', lang));
+      await expect(badge.locator('svg')).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY), 'без прокрутки').toBe(0);
+      const b = (await badge.boundingBox())!;
+      const nav = await page.locator('#siteNav').evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(b.y, `${lang}: бейдж не під шапкою`).toBeGreaterThanOrEqual(nav);
+      // фраза довша за рядок телефона: щонайбільше два рядки, інакше бейдж зʼїдає перший екран
+      const lineH = await badge.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) * 1.3);
+      expect(b.height, `${lang}: бейдж вищий за два рядки`).toBeLessThan(lineH * 3);
+      const search = (await page.locator('#heroSearch').boundingBox())!;
+      expect(b.y + b.height, `${lang}: бейдж не перекриває пошук дат`).toBeLessThanOrEqual(search.y);
+      for (const sel of ['#hs-checkin', '#hs-checkout']) {
+        const f = (await page.locator(sel).boundingBox())!;
+        expect(f.y + f.height, `${lang} ${sel}: поле дат на першому екрані`).toBeLessThanOrEqual(vh);
+      }
+      // квартира: та сама фраза біля ціни, вище полів дат
+      await page.goto(`/apartment/${APT_A}`);
+      const line = page.locator('#widget-power');
+      await expect(line).toHaveText(tr('backup_power', lang));
+      const w = (await line.boundingBox())!;
+      expect(w.y + w.height, `${lang}: рядок у віджеті — до полів дат`)
+        .toBeLessThanOrEqual((await page.locator('#picker-checkin').boundingBox())!.y);
+    }
+    expect(jsErrors).toEqual([]);
+  });
+
   test('21б. мобільний: липка панель зʼявляється при прокрутці; без дат веде до календаря', async ({ page, request, jsErrors }) => {
     onlyProject('mobile', 'липка панель є лише ≤768px');
     const [id] = await catalogIds(request);

@@ -65,6 +65,7 @@
 {% endblock %}
 
 {% block content %}
+{% import "_icons.html" as icons %}
 
 <!-- Gallery -->
 <div class="apt-gallery {% if apt.photos and apt.photos|length >= 5 %}has-collage{% endif %}" id="aptGallery">
@@ -121,7 +122,6 @@
       <span class="dot-sep"></span>
       <span><i class="bi bi-people" aria-hidden="true"></i> {{ t("up_to_guests") | replace("{n}", guests_max | string) }}</span>
     </div>
-    <p class="apt-detail-power"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</p>
   </header>
 
   <div class="row gy-4 gy-lg-5">
@@ -180,6 +180,9 @@
             <span class="widget-per-night">{{ t("uah") }} / {{ t("per_night") }}</span>
           </div>
         </div>
+
+        {# 10.12: резервне живлення — одним рядком біля ціни, до полів дат #}
+        <p class="widget-power" id="widget-power">{{ icons.bolt() }}<span>{{ t("backup_power") }}</span></p>
 
         <div class="widget-benefit"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> {{ t("widget_direct_benefit") }}</div>
 

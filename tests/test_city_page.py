@@ -67,7 +67,7 @@ def test_city_structured_data_is_destination_and_the_faq_guest_sees(client, path
         assert a["name"] in text and a["description"] in text
     assert "geo" not in dest and "aggregateRating" not in json.dumps(dest)
     faq = nodes["FAQPage"]["mainEntity"]
-    assert len(faq) == seo.CITY_FAQ_COUNT
+    assert len(faq) == seo.CITY_FAQ_COUNT + 1               # і питання про світло під час відключень
     for q in faq:
         assert q["name"] in text and q["acceptedAnswer"]["text"] in text
 

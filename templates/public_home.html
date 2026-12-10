@@ -21,6 +21,7 @@
 {% endblock %}
 
 {% block content %}
+{% import "_icons.html" as icons %}
 {# Редизайн 21.10: шлях «перший екран → квартира → дати» коротший; квартири одразу після героя.
    Ціни — лише з каталогу бек-офісу (apt.price), шаблон їх тільки показує. #}
 {% set min_price = apartments | map(attribute='price') | min if apartments else none %}
@@ -43,12 +44,13 @@
     <span class="hero-eyebrow">{{ t("hero_eyebrow") }}</span>
     <h1 class="hero-title">{{ t("hero_headline") }}</h1>
     <p class="hero-subtitle">{{ t("hero_lead") }}</p>
+    {# 10.12: резервне живлення — бейдж, видний без дій гостя; над пошуком дат, не замість нього #}
+    <p class="power-badge" id="power-badge">{{ icons.bolt() }}<span>{{ t("backup_power") }}</span></p>
     <ul class="hero-trust">
       <li><i class="bi bi-star-fill" aria-hidden="true"></i> {{ t("hero_rating") }}</li>
       <li>{{ t("self_checkin_short") }}</li>
       <li class="hero-trust-opt">{{ t("location_badge1") }}</li>
       {% if min_price %}<li class="hero-trust-price">{{ t("from") }} {{ uah_num(min_price) }} {{ t("uah") }}/{{ t("night") }}</li>{% endif %}
-      <li class="hero-trust-power"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</li>
     </ul>
 
     <form class="hero-search" id="heroSearch" autocomplete="off" aria-label="{{ t('hero_search_aria') }}"
@@ -212,7 +214,11 @@
       </div>
     </div>
 
-    <p class="power-note"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> {{ t("backup_power") }}</p>
+    <p class="power-note">
+      <span class="power-note-icon">{{ icons.bolt() }}</span>
+      <b>{{ t("backup_power") }}</b>
+      <span class="power-note-sub">{{ t("backup_power_note") }}</span>
+    </p>
 
     <p class="military-discount">
       <span class="ua-flag" aria-hidden="true"></span>

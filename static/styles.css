@@ -1837,26 +1837,34 @@ strong, b { font-weight: 600; color: var(--ink); }
    (разом із meta color-scheme і darkreader-lock у public_base.html) */
 :root { color-scheme: only light; }
 
-/* 09.12: резервне живлення — мітка в hero, рядок під перевагами, рядок у віджеті квартири */
-.hero-trust .bi-lightning-charge-fill { color: var(--oak); }
+/* 10.12: резервне живлення — бейдж у hero, пункт під перевагами, рядок біля ціни у віджеті квартири.
+   Колір — шавлієва підкладка: інший, ніж у всього довкола, але з тієї самої палітри. Знак — inline SVG */
+.icon-bolt { width: 1em; height: 1em; flex-shrink: 0; color: var(--clay); }
+.power-badge {
+  display: inline-flex; align-items: center; gap: 0.45rem; margin: 0 0 1rem;
+  padding: 0.42rem 0.95rem 0.42rem 0.8rem; border-radius: var(--r-pill);
+  background: var(--sage-wash); color: var(--espresso); font-size: 0.92rem; font-weight: 700; line-height: 1.3;
+}
 .power-note {
-  display: flex; align-items: center; gap: 0.5rem;
-  margin: 1.6rem 0 0; font-size: 0.95rem; font-weight: 600; color: var(--sage-deep);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.7rem;
+  margin: 1.6rem 0 0; padding: 0.75rem 1rem; border-radius: var(--r-lg);
+  background: var(--sage-wash); color: var(--ink); font-size: 0.9rem;
 }
-.apt-detail-power {
-  display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.7rem 0 0;
-  padding: 0.35rem 0.8rem; border-radius: var(--r-pill);
-  background: var(--sage-wash); color: var(--sage-deep); font-size: 0.82rem; font-weight: 600;
+.power-note-icon { display: inline-flex; font-size: 1.05rem; }
+.power-note b { font-weight: 700; }
+.power-note-sub { color: var(--stone); font-size: 0.86rem; }
+.power-note + .military-discount { margin-top: 0.7rem; }
+.widget-power {
+  display: flex; align-items: center; gap: 0.45rem; margin: -0.4rem 0 1.1rem;
+  padding: 0.55rem 0.9rem; border-radius: var(--r-sm);
+  background: var(--sage-wash); color: var(--espresso); font-size: 0.8rem; font-weight: 700; line-height: 1.3;
 }
+.widget-power + .widget-benefit { margin-top: -0.6rem; }
+/* на телефоні фраза довша за рядок: два рівні рядки, без «висячого» останнього слова */
+.power-badge span, .widget-power span { text-wrap: balance; }
 @media (max-width: 767.98px) {
-  /* на телефоні мітка — окремим рядком, без крапки-роздільника: панель дат не зсувається переносами */
-  .hero-trust-power { flex-basis: 100%; }
-  .hero-trust-power::before { display: none !important; }
-}
-@media (max-width: 400px) {
-  /* 360 px: один рядок, без «висячого» останнього слова */
-  .hero-trust-power { font-size: 0.78rem; letter-spacing: -0.01em; }
-  .apt-detail-power { font-size: 0.76rem; padding: 0.35rem 0.65rem; letter-spacing: -0.01em; }
+  .power-badge { font-size: 0.84rem; margin-bottom: 0.75rem; padding: 0.45rem 0.85rem 0.45rem 0.7rem; border-radius: var(--r-lg); }
+  .power-note-sub { flex-basis: 100%; }
 }
 
 /* 09.12: сторінка міста /chernivtsi — текст-відповідь: де ми, як дістатися, що поруч */

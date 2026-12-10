@@ -99,7 +99,7 @@ def test_home_structured_data(client, mock_client):
     assert lodging["image"] == [f"{ROOT}/static/img/hero.webp", "https://img.example.test/a1.webp"]
     names = [f["name"] for f in lodging["amenityFeature"]]
     assert names[:3] == ["WiFi", "Кухня", "Джакузі"]
-    assert get_t("ua")("backup_power") in names and get_t("ua")("backup_power") in lodging["description"]
+    assert get_t("ua")("backup_power_short") in names and get_t("ua")("backup_power") in lodging["description"]
     assert lodging["numberOfRooms"] == 2
     assert [p["@id"] for p in lodging["containsPlace"]] == [
         f"{ROOT}/apartment/apt-uuid-a#place", f"{ROOT}/apartment/apt-uuid-b#place"]
@@ -110,7 +110,7 @@ def test_home_faq_markup_is_the_faq_guest_sees(client, mock_client):
     page = client.get("/").get_data(as_text=True)
     faq = next(n for n in _ld(page) if n["@type"] == "FAQPage")
     text = _text(page)
-    assert len(faq["mainEntity"]) == 5
+    assert len(faq["mainEntity"]) == 6          # п'ять питань і питання про світло
     for item in faq["mainEntity"]:
         assert item["@type"] == "Question"
         assert item["name"] in text and item["acceptedAnswer"]["text"] in text
@@ -123,7 +123,7 @@ def test_apartment_structured_data_has_occupancy_amenities_images(client, mock_c
     assert place["@type"] == ["Apartment", "Accommodation"]
     assert place["occupancy"]["maxValue"] == 4 and place["image"] == ["https://img.example.test/a1.webp"]
     names = [f["name"] for f in place["amenityFeature"]]
-    assert names[:2] == ["WiFi", "Кухня"] and get_t("ua")("backup_power") in names
+    assert names[:2] == ["WiFi", "Кухня"] and get_t("ua")("backup_power_short") in names
     assert "floorSize" not in place and "aggregateRating" not in place   # у даних нема — не вигадуємо
 
 

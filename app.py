@@ -26,6 +26,7 @@ from api_client import (get_client, BackofficeAuthFailed, BackofficeBusy, Backof
                         BackofficeUnavailable, quote_cache_status, reset_quote_cache_status)
 from analytics import bp as analytics_bp
 from analytics import ai as ai_stats
+from mcp_server import bp as mcp_bp
 import seo
 import visit
 
@@ -50,6 +51,7 @@ class _SiteFlask(Flask):
 app = _SiteFlask(__name__)
 app.secret_key = Config.SECRET_KEY
 app.register_blueprint(analytics_bp)   # своя статистика: POST /t і панель /stats
+app.register_blueprint(mcp_bp)         # MCP лише на читання: POST /mcp (mcp_server.py)
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +225,9 @@ _SCAN_404_RE = re.compile(
 # нашому боці, це WARNING. Решта не-GET 404 — сканер: посилання гість відкриває через GET
 # (24.10 02:43 — POST /, /en/, /app/, /api/, /_next/ вісім кругів за 2 с). Голі /api і
 # /api/ — сканер. Новий POST-маршрут — сюди, інакше впаде тест у test_http_error_log.
-_OWN_POST_RE = re.compile(r"^/(book[\w-]*|t|stats[\w-]*|api/(coupon|ux)[\w-]*)(/|$)")
+# /mcp (mcp_server.py): відмова без секрету — 404; у _OWN_404_RE його нема навмисно —
+# такий 404 лишається INFO `http_404 method=POST path=/mcp` (шлях без секрету й query).
+_OWN_POST_RE = re.compile(r"^/(book[\w-]*|t|stats[\w-]*|api/(coupon|ux)[\w-]*|mcp)(/|$)")
 
 
 # Наші адреси (усі маршрути app.py і analytics, плюс /en/ перед ними): 404 під ними —

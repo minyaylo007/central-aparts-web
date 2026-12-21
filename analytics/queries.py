@@ -247,3 +247,18 @@ def recordings(con, days: int, limit: int = 100) -> list:
         "(SELECT COUNT(*) FROM events e WHERE e.sid=r.sid AND e.kind='f' AND e.str1='submit') submit "
         "FROM recordings r JOIN sessions s ON s.sid=r.sid WHERE r.day>=? AND s.bot=0 "
         "GROUP BY r.sid ORDER BY start DESC LIMIT ?", (since_day(days), limit))]
+
+
+def views_by_day(con, days: int) -> dict:
+    """{день: просмотров страниц у «людей»} — для MCP site_visits."""
+    return {r["day"]: r["n"] or 0 for r in con.execute(
+        f"SELECT s.day day, SUM(s.pages) n FROM sessions s WHERE s.day >= ? AND {_PEOPLE} "
+        "GROUP BY s.day", (since_day(days),))}
+
+
+def field_sessions(con, days: int, field: str) -> int:
+    """Сесії «людей», що торкнулись поля (подія fd за id поля), напр. hs-dates — поле дат головної."""
+    return con.execute(
+        "SELECT COUNT(DISTINCT e.sid) FROM events e JOIN sessions s ON s.sid=e.sid "
+        f"WHERE e.day>=? AND e.kind='fd' AND e.str1=? AND {_PEOPLE}",
+        (since_day(days), field)).fetchone()[0] or 0

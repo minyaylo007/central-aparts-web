@@ -80,6 +80,10 @@ class Config:
     # репо, звідки Meta забирає jpg / mp4 за публічною адресою. Не задано — маршрут дає 404.
     IG_MEDIA_DIR: str = os.environ.get("SITE_IG_MEDIA_DIR", "").strip()
 
+    # MCP лише на читання (mcp_server.py): секрет входу, ≥ 32 знаки, лише в env боя.
+    # Не задано або коротший — /mcp дає 404 на все.
+    MCP_SECRET: str = os.environ.get("SITE_MCP_SECRET", "").strip()
+
     # Site
     SITE_URL: str = os.environ.get("SITE_URL", "https://www.central-aparts.store")
 

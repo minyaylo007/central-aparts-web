@@ -19,7 +19,7 @@ import os
 # to vet for guest data. A new getLogger() in our code must be listed here —
 # tests/test_wsgi_logging.py::test_every_app_logger_is_attached fails until it
 # is (30.10–31.10 analytics was missing: the log watcher never saw a beacon).
-APP_LOGGERS = ("app", "api_client", "analytics")
+APP_LOGGERS = ("app", "api_client", "analytics", "mcp_server")
 
 
 def attach_app_logging(source: logging.Logger | None = None) -> None:

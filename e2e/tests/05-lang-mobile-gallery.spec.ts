@@ -804,10 +804,10 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     await expect(page.locator('#heroSearch input:not([type="hidden"])'), 'поле дат одне').toHaveCount(1);
     await press(hero);                                   // тап 1: поле
     await expect(open).toHaveCount(1);
-    await press(await heroDay(page, hero, ci));          // тап 2: заїзд
+    await press(await heroDay(page, hero, ci, press));  // тап 2: заїзд
     await expect(page.locator('#hs-checkin')).toHaveValue(ci);
     await expect(open, 'після заїзду календар не закривається').toHaveCount(1);
-    await press(await heroDay(page, hero, co));          // тап 3: виїзд
+    await press(await heroDay(page, hero, co, press));  // тап 3: виїзд
     await expect(page.locator('#hs-checkout')).toHaveValue(co);
     await expect(open, 'після виїзду календар закрився сам').toHaveCount(0);
     await expect(hero).toHaveValue(/^.+ — .+[^…]$/);
@@ -819,10 +819,10 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
     const pending = waitQuote(page, APT_A, stay!, 2);
     await press(field);                                  // тап 1: поле
     await expect(open).toHaveCount(1);
-    await press(await heroDay(page, field, ci));         // тап 2: заїзд
+    await press(await heroDay(page, field, ci, press));  // тап 2: заїзд
     await expect(page.locator('#f-check-in')).toHaveValue(ci);
     await expect(open, 'після заїзду календар не закривається').toHaveCount(1);
-    await press(await heroDay(page, field, co));         // тап 3: виїзд
+    await press(await heroDay(page, field, co, press));  // тап 3: виїзд
     await expect(page.locator('#f-check-out')).toHaveValue(co);
     await expect(open).toHaveCount(0);
     const r = await pending;
@@ -832,16 +832,22 @@ test.describe('Група 5 · Мова, мобільний, галерея', ()
   });
 });
 
-/** Клітинка дня `iso` у відкритому календарі hero — і як день сусіднього місяця (той теж тапається). */
-async function heroDay(page: Page, input: Locator, iso: string): Promise<Locator> {
+/**
+ * Видима клітинка дня `iso` у відкритому календарі (головна або квартира). День сусіднього місяця
+ * теж годиться, якщо його видно (один місяць на телефоні). При двох місяцях (≥ 768 px) Flatpickr
+ * лишає дні сусідніх місяців у сітці, але з класом `hidden` — такий не рахуємо, а листаємо далі.
+ * Листаємо тим самим `press`, що й решта дій тесту (tap — mobile, click — desktop), до 3 разів.
+ */
+async function heroDay(page: Page, input: Locator, iso: string,
+  press: (l: Locator) => Promise<void> = (l) => l.tap()): Promise<Locator> {
   const label = await input.evaluate((el, d) => {
     const fp = (el as any)._flatpickr;
     const [y, m, day] = d.split('-').map(Number);
     return fp.formatDate(new Date(y, m - 1, day), fp.config.ariaDateFormat) as string;
   }, iso);
   const cal = page.locator('.flatpickr-calendar.open');
-  const cell = cal.locator(`.flatpickr-day[aria-label="${label}"]`);
-  for (let i = 0; i < 3 && (await cell.count()) === 0; i++) await cal.locator('.flatpickr-next-month').tap();
+  const cell = cal.locator(`.flatpickr-day:not(.hidden)[aria-label="${label}"]`).filter({ visible: true });
+  for (let i = 0; i < 3 && (await cell.count()) === 0; i++) await press(cal.locator('.flatpickr-next-month'));
   await expect(cell.first(), `день ${iso} у календарі`).toBeVisible();
   return cell.first();
 }

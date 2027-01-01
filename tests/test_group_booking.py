@@ -375,6 +375,31 @@ def test_quote_group_busy_and_network(client, group, monkeypatch):
     assert r.status_code == 503 and r.get_json() == {"error": "unavailable"}
 
 
+# 01.01.2027: сканер слав голі GET /api/quote-group — кожен займав слот читання бек-офісу
+# заради гарантованого 400. Тепер те, що видно без даних, відхиляє сам сайт тим самим кодом.
+@pytest.mark.critical
+@pytest.mark.parametrize("qs,code", [
+    ("", "need_two_apartments"),
+    (f"apartment_ids={A}&check_in=2030-06-01&check_out=2030-06-03&guests=2", "need_two_apartments"),
+    (f"apartment_ids={A},{B}&check_in=2030-06-01&check_out=2030-06-03&guests=2,2,2", "invalid_guests"),
+    (f"apartment_ids={A},{B}&check_out=2030-06-03&guests=2,2", "invalid_dates"),
+    (f"apartment_ids={A},{B}&check_in=2030-06-01&check_out=&guests=2,2", "invalid_dates"),
+])
+def test_quote_group_rejected_without_backoffice(client, group, qs, code):
+    r = client.get(f"/api/quote-group?{qs}")
+    assert r.status_code == 400 and r.get_json() == {"error": code}
+    assert not [x for x in group.session.requests if x[1] == "quote-group"]
+
+
+@pytest.mark.parametrize("guests", ["2", ""])
+def test_quote_group_single_or_no_guests_still_goes_to_backoffice(client, group, guests):
+    """Бек-офіс приймає одне число гостей на всі кімнати або жодного — сайт не відсікає."""
+    r = client.get(f"/api/quote-group?apartment_ids={A},{B}&check_in=2030-06-01&check_out=2030-06-03"
+                   f"&guests={guests}")
+    assert r.status_code == 200
+    assert len([x for x in group.session.requests if x[1] == "quote-group"]) == 1
+
+
 # --- сторінки ------------------------------------------------------------------------
 
 def test_apartment_page_offers_other_rooms_not_itself(client):

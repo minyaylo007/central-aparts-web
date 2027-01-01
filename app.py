@@ -528,6 +528,14 @@ def quote_group_api():
     відповіді. Помилка бек-офісу → той самий код з {"error", "apartment_id"?}."""
     ids = [i for i in request.args.get("apartment_ids", "").split(",") if i.strip()]
     guests = [g for g in request.args.get("guests", "").split(",") if g.strip()]
+    # 01.01.2027: голі запити (сканер, rooms=0) бек-офіс однаково відхилить 400,
+    # але займе слот читання. Ті самі перевірки й коди, що в бойовому
+    # _parse_group_items/_group_dates, у тому самому порядку — до get_client().
+    early = _group_quote_precheck(ids, guests, request.args.get("check_in", ""),
+                                  request.args.get("check_out", ""))
+    if early:
+        logger.info("quote_group_rejected_local error=%s", early)
+        return jsonify({"error": early}), 400
     lang = session.get("lang", DEFAULT_LANG)
     t0 = time.perf_counter()
     try:
@@ -553,6 +561,18 @@ def quote_group_api():
     logger.info("quote_group rooms=%d nights=%s available=%s ms=%d", len(ids), q.get("nights"),
                 q.get("available"), (time.perf_counter() - t0) * 1000)
     return jsonify(q)
+
+
+def _group_quote_precheck(ids: list, guests: list, check_in: str, check_out: str) -> str:
+    """Код помилки, який бек-офіс гарантовано віддасть (400), або "" — тоді йдемо
+    в бек-офіс. Лише те, що видно без даних: кількості й наявність дат."""
+    if guests and len(guests) not in (1, len(ids)):
+        return "invalid_guests"
+    if len(ids) < 2:
+        return "need_two_apartments"
+    if not check_in.strip() or not check_out.strip():
+        return "invalid_dates"
+    return ""
 
 
 def _int_or_zero(value) -> int:
